@@ -6325,7 +6325,7 @@ def _render_home() -> None:
     _sc_txt = lambda k, fb: html.escape(str(_sc_get_text(k, _sc_lang))) if callable(_sc_get_text) else html.escape(fb)
     _sc_raw = lambda k, fb: str(_sc_get_text(k, _sc_lang)) if callable(_sc_get_text) else fb
     if "nv_active_box" not in st.session_state:
-        st.session_state["nv_active_box"] = "purpose"
+        st.session_state["nv_active_box"] = None
 
     _nv_box_specs = [
         ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "Core Purpose"), "#1d4ed8", "#38bdf8"),
@@ -6333,14 +6333,14 @@ def _render_home() -> None:
         ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "Onboarding Guide"), "#b45309", "#fbbf24"),
         ("security", "nv_box_security", _sc_raw("security_tab_button_label", "Security & Anti-Spoofing"), "#991b1b", "#f87171"),
     ]
-    _active_box = st.session_state.get("nv_active_box", "purpose")
+    _active_box = st.session_state.get("nv_active_box")
 
     _box_css_parts = []
     for _b_key, _b_widget_key, _b_label, _b_bg, _b_accent in _nv_box_specs:
         _is_sel = _active_box == _b_key
-        _border_style = f"2px solid #fde047" if _is_sel else f"1px solid {_b_accent}"
-        _shadow_style = f"0 0 0 2px rgba(253, 224, 71, 0.35)" if _is_sel else "none"
-        _opacity_val = "1.0" if _is_sel else "0.86"
+        _border_style = "2px solid #fde047" if _is_sel else f"1px solid {_b_accent}"
+        _shadow_style = "0 0 0 2px rgba(253, 224, 71, 0.35)" if _is_sel else "none"
+        _opacity_val = "1.0" if _is_sel else "0.52"
         _box_css_parts.append(
             f"""
             .st-key-{_b_widget_key} button {{
@@ -6369,11 +6369,11 @@ def _render_home() -> None:
     _box_cols = st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
         with _box_cols[_idx]:
-            _prefix = "▸ " if _active_box == _b_key else ""
+            _prefix = "\u25b8 " if _active_box == _b_key else ""
             if st.button(f"{_prefix}{_b_label}", key=_b_widget_key, use_container_width=True):
-                st.session_state["nv_active_box"] = _b_key
-                _active_box = _b_key
-
+                _next_box = None if st.session_state.get("nv_active_box") == _b_key else _b_key
+                st.session_state["nv_active_box"] = _next_box
+                _active_box = _next_box
     if _active_box == "purpose":
         _about_heading = _sc_txt("about_org_heading", "The Core Essence Of NexusVault AGENTIC AI PROPOSAL & KYC INTAKE PORTAL")
         _about_body = _sc_raw("about_org_body", "<strong>NexusVault: Agentic AI Proposal &amp; KYC Intake Portal</strong> is a first-of-its-kind global portal designed to streamline how institutions receive solicited tenders and unsolicited proposals, verify entity identity and compliance (KYC), and conduct transparent evaluation from intake to award within a single, sovereign, and auditable gateway. Built with international governance standards and engineered with deep roots in Nigeria's public and institutional procurement landscape, the portal replaces what often takes weeks of manual review and heavy paperwork with a streamlined, verifiable digital workflow-simplified with automated intake, guided compliance checks, and clear audit trails.<br><br>Across both global and Nigerian operating environments, institutions face familiar vulnerabilities when proposal intake and vendor vetting rely on scattered emails, physical files, and disconnected spreadsheets: weeks lost to sorting documents and chasing missing records, inconsistent compliance checks, hidden conflicts of interest, and difficulty reconstructing how decisions were made. In Nigeria, where public and institutional stewardship demands strict alignment with Bureau of Public Procurement (BPP) principles, statutory entity credentials, and digital data-protection expectations, credibility depends on clear rules and verifiable proof at every stage. At the same time, cross-border agencies, donor-backed initiatives, and multi-jurisdictional enterprises require adaptable country profiles, clear multi-language interfaces, and standardized integrity controls that travel across borders without losing local compliance.<br><br>At the heart of the portal is an agentic AI and deterministic integrity workflow designed to streamline complex reviews while strengthening-never bypassing-institutional oversight. As proposals and KYC records enter the system, structured validation helps organize statutory and corporate credentials, flag missing items or expiries, surface potential beneficial-ownership or director overlaps across submissions, and highlight arithmetic or unit-price anomalies in commercial schedules. Evaluation committees and authorized administrators retain full decision authority, reviewing clear evidence, documented criteria, conflict-of-interest attestations, and immutable audit trails that protect fair competition, deter procurement leakage, and build lasting public and partner trust.<br><br>Institutions can participate directly by subscribing through the portal's structured onboarding lay-down process-configuring their jurisdiction, entity category, governance rules, and dedicated workspace step by step before going live. Whether used by a Nigerian ministry, agency, legislative body, or university-or adapted for international partners and multi-country deployments-the core purpose of this portal remains constant: to streamline what once took weeks of heavy paperwork and fragmented review into a transparent, defensible process where every proposal, every KYC check, and every evaluation milestone earns institutional trust.")
@@ -6414,15 +6414,15 @@ def _render_home() -> None:
 
     elif _active_box == "benefits":
         _benefits_heading = _sc_txt("benefits_heading", "Potential Benefits of the NexusVault Platform to Institutions")
-        _benefit_volume_title = _sc_txt("benefit_volume_title", "Expanded Vendor Volume &amp; Revenue Generation Potential:")
+        _benefit_volume_title = _sc_txt("benefit_volume_title", "Expanded Vendor Volume & Revenue Generation Potential:")
         _benefit_volume_body = _sc_txt("benefit_volume_body", "By simplifying digital submission and removing geographic barriers, heavy courier costs, and physical access hurdles, the portal enables broader vendor participation from anywhere-increasing bidding volume, competitive tension, and revenue generation potential for the institution.")
-        _benefit_reputation_title = _sc_txt("benefit_reputation_title", "Enhanced Organizational Reputation &amp; Digital Leadership:")
+        _benefit_reputation_title = _sc_txt("benefit_reputation_title", "Enhanced Organizational Reputation & Digital Leadership:")
         _benefit_reputation_body = _sc_txt("benefit_reputation_body", "Launching an innovative, transparent digital bidding and proposal portal elevates institutional credibility, signals modern governance reform, and builds public and vendor trust.")
-        _benefit_governance_title = _sc_txt("benefit_governance_title", "Streamlined Operations, Compliance &amp; Auditability:")
+        _benefit_governance_title = _sc_txt("benefit_governance_title", "Streamlined Operations, Compliance & Auditability:")
         _benefit_governance_body = _sc_txt("benefit_governance_body", "Automated statutory document checks, anti-tampering controls, and structured evaluation workflows cut manual paperwork delays while creating a defensible audit trail across every stage.")
-        _benefit_compliance_title = _sc_txt("benefit_compliance_title", "KYC &amp; Anti-Duplication Safeguards:")
+        _benefit_compliance_title = _sc_txt("benefit_compliance_title", "KYC & Anti-Duplication Safeguards:")
         _benefit_compliance_body = _sc_txt("benefit_compliance_body", "Automated entity checks and structured documentation help prevent duplicate submissions and compliance gaps.")
-        _benefit_transparency_title = _sc_txt("benefit_transparency_title", "Elimination of Collusion, Bid-Rigging &amp; Off-Channel Leakage:")
+        _benefit_transparency_title = _sc_txt("benefit_transparency_title", "Elimination of Collusion, Bid-Rigging & Off-Channel Leakage:")
         _benefit_transparency_body = _sc_txt("benefit_transparency_body", "Standardized intake, timestamped submissions, and upfront published selection criteria reduce discretionary back-channeling and procurement leakage.")
         st.markdown(
             """
@@ -6440,20 +6440,8 @@ def _render_home() -> None:
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_COMPLIANCE_TITLE__</strong> __BENEFIT_COMPLIANCE_BODY__
                 </p>
-                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
-                </p>
-                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">Agentic AI Departmental Routing by Subject Heading:</strong> Automatically classifies and routes incoming proposals across the institution's departmental hierarchy based on subject headings-eliminating manual registry sorting, misdirected files, and administrative dispatch delays.
-                </p>
-                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">Deterministic Bid-Integrity &amp; Commercial Schedule Auditing:</strong> Flags missing or expired compliance certificates, surfaces cross-bid beneficial-ownership or director overlaps, and audits Bill of Quantities (BoQ) figures for arithmetic mismatches and unit-price outliers before committee evaluation.
-                </p>
-                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">Sovereign Multi-Tenant Isolation &amp; White-Label Autonomy:</strong> Provides each ministry, agency, legislature, university, NGO, or enterprise with a dedicated, isolated workspace, custom institutional branding, role-gated access, and 100% sovereign ownership of data, workflows, and audit trails.
-                </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">Multi-Jurisdictional &amp; Multi-Language Global Readiness:</strong> Supports Nigerian statutory and public-procurement alignment alongside adaptable country profiles, currencies, and multi-language interfaces for cross-border agencies, donor-backed programs, and international deployments.
+                    <strong style="color: #fde047;">__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
                 </p>
             </div>
             """
