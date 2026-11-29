@@ -6411,6 +6411,9 @@ def _render_home() -> None:
             .replace("__ABOUT_GOV_BODY__", _about_gov_body),
             unsafe_allow_html=True,
         )
+        if st.button("Back / Close Core Purpose", key="nv_close_box_purpose"):
+            st.session_state["nv_active_box"] = None
+            st.rerun()
 
     elif _active_box == "benefits":
         _benefits_heading = _sc_txt("benefits_heading", "Potential Benefits of the NexusVault Platform to Institutions")
@@ -6458,6 +6461,9 @@ def _render_home() -> None:
             .replace("__BENEFIT_TRANSPARENCY_BODY__", _benefit_transparency_body),
             unsafe_allow_html=True,
         )
+        if st.button("Back / Close Institutional Benefits", key="nv_close_box_benefits"):
+            st.session_state["nv_active_box"] = None
+            st.rerun()
 
     elif _active_box == "guide":
         st.markdown(
@@ -6486,6 +6492,9 @@ def _render_home() -> None:
             """,
             unsafe_allow_html=True,
         )
+        if st.button("Back / Close Onboarding Guide", key="nv_close_box_guide"):
+            st.session_state["nv_active_box"] = None
+            st.rerun()
 
     elif _active_box == "security":
         st.markdown(
@@ -6511,6 +6520,9 @@ def _render_home() -> None:
             """,
             unsafe_allow_html=True,
         )
+        if st.button("Back / Close Security & Anti-Spoofing", key="nv_close_box_security"):
+            st.session_state["nv_active_box"] = None
+            st.rerun()
 
 
     review_active = bool(
