@@ -6370,28 +6370,34 @@ def _render_home() -> None:
     _last_scrolled_nonce = int(st.session_state.get("nv_last_scrolled_nonce") or 0)
     if _scroll_nonce > _last_scrolled_nonce:
         st.session_state["nv_last_scrolled_nonce"] = _scroll_nonce
-        st.markdown(
+        import streamlit.components.v1 as _nv_components_v1
+        _nv_components_v1.html(
             f"""<script>(function(){{
-                const targets = [
-                    window,
-                    document.documentElement,
-                    document.body,
-                    document.querySelector("[data-testid=\"stAppViewContainer\"]"),
-                    document.querySelector(".stApp"),
-                    document.querySelector("section.main"),
-                ];
-                for (const el of targets) {{
-                    if (!el) continue;
-                    try {{ if (typeof el.scrollTo === "function") el.scrollTo({{top: 0, left: 0, behavior: "instant"}}); }} catch (e) {{}}
-                    try {{ el.scrollTop = 0; }} catch (e) {{}}
-                }}
-                try {{
-                    if (window.parent && window.parent !== window) {{
-                        window.parent.scrollTo({{top: 0, left: 0, behavior: "instant"}});
+                function scrollAllTop() {{
+                    const doc = (window.parent && window.parent.document) ? window.parent.document : document;
+                    const win = (window.parent && window.parent !== window) ? window.parent : window;
+                    const targets = [
+                        win,
+                        doc.documentElement,
+                        doc.body,
+                        doc.querySelector("[data-testid=\"stAppViewContainer\"]"),
+                        doc.querySelector("[data-testid=\"stMain\"]"),
+                        doc.querySelector("section.main"),
+                        doc.querySelector(".stApp"),
+                    ];
+                    for (const el of targets) {{
+                        if (!el) continue;
+                        try {{ if (typeof el.scrollTo === "function") el.scrollTo({{top: 0, left: 0, behavior: "instant"}}); }} catch (e) {{}}
+                        try {{ el.scrollTop = 0; }} catch (e) {{}}
                     }}
-                }} catch (e) {{}}
-            }})();</script><!-- {_scroll_nonce} -->""",
-            unsafe_allow_html=True,
+                }}
+                scrollAllTop();
+                requestAnimationFrame(scrollAllTop);
+                setTimeout(scrollAllTop, 60);
+                setTimeout(scrollAllTop, 220);
+            }})();</script><!-- nonce={_scroll_nonce} -->""",
+            height=0,
+            width=0,
         )
     _box_cols = st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
