@@ -6366,6 +6366,7 @@ def _render_home() -> None:
 
     st.markdown("<style>" + "".join(_box_css_parts) + "</style>", unsafe_allow_html=True)
 
+    st.markdown("<div id=\"nv-top-anchor\"></div>", unsafe_allow_html=True)
     _scroll_nonce = int(st.session_state.get("nv_scroll_top_nonce") or 0)
     _last_scrolled_nonce = int(st.session_state.get("nv_last_scrolled_nonce") or 0)
     if _scroll_nonce > _last_scrolled_nonce:
@@ -6373,31 +6374,56 @@ def _render_home() -> None:
         import streamlit.components.v1 as _nv_components_v1
         _nv_components_v1.html(
             f"""<script>(function(){{
-                function scrollAllTop() {{
-                    const doc = (window.parent && window.parent.document) ? window.parent.document : document;
-                    const win = (window.parent && window.parent !== window) ? window.parent : window;
+                function resetScrollTop() {{
+                    let win = window;
+                    let doc = document;
+                    try {{
+                        if (window.parent && window.parent !== window && window.parent.document) {{
+                            win = window.parent;
+                            doc = window.parent.document;
+                        }}
+                    }} catch (e) {{}}
                     const targets = [
                         win,
                         doc.documentElement,
                         doc.body,
                         doc.querySelector("[data-testid=\"stAppViewContainer\"]"),
                         doc.querySelector("[data-testid=\"stMain\"]"),
+                        doc.querySelector("[data-testid=\"stMainBlockContainer\"]"),
                         doc.querySelector("section.main"),
+                        doc.querySelector(".main"),
                         doc.querySelector(".stApp"),
                     ];
+                    const prevAnchors = [];
+                    for (const el of targets) {{
+                        if (!el || !el.style) continue;
+                        prevAnchors.push([el, el.style.overflowAnchor]);
+                        try {{ el.style.overflowAnchor = "none"; }} catch (e) {{}}
+                    }}
                     for (const el of targets) {{
                         if (!el) continue;
                         try {{ if (typeof el.scrollTo === "function") el.scrollTo({{top: 0, left: 0, behavior: "instant"}}); }} catch (e) {{}}
                         try {{ el.scrollTop = 0; }} catch (e) {{}}
                     }}
+                    try {{
+                        const anchor = doc.getElementById("nv-top-anchor");
+                        if (anchor && typeof anchor.scrollIntoView === "function") {{
+                            anchor.scrollIntoView({{behavior: "instant", block: "start"}});
+                        }}
+                    }} catch (e) {{}}
+                    for (const [el, prev] of prevAnchors) {{
+                        try {{ el.style.overflowAnchor = prev; }} catch (e) {{}}
+                    }}
                 }}
-                scrollAllTop();
-                requestAnimationFrame(scrollAllTop);
-                setTimeout(scrollAllTop, 60);
-                setTimeout(scrollAllTop, 220);
+                resetScrollTop();
+                requestAnimationFrame(resetScrollTop);
+                setTimeout(resetScrollTop, 60);
+                setTimeout(resetScrollTop, 200);
+                setTimeout(resetScrollTop, 450);
             }})();</script><!-- nonce={_scroll_nonce} -->""",
-            height=0,
+            height=1,
             width=0,
+            key=f"nv_scroll_top_{_scroll_nonce}",
         )
     _box_cols = st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
