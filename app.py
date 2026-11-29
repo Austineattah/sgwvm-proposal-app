@@ -8025,3 +8025,41 @@ else:
                         _render_frontdesk_portal(_tenant, _lookup_slug)
                     elif _portal == "admin":
                         _render_master_admin_portal(_tenant, _lookup_slug)
+
+from PIL import Image
+import pytesseract
+
+from src.dossier_summary import build_dossier_executive_summary_prompt
+from src.locale_profile import LocaleProfile, resolve_locale_profile
+
+
+def get_active_locale_profile(
+    country_scope: str | None,
+    ui_lang: str = "en",
+) -> LocaleProfile:
+    return resolve_locale_profile(country_scope=country_scope, ui_lang=ui_lang)
+
+
+def run_dossier_ocr(image: Image.Image, profile: LocaleProfile) -> str:
+    try:
+        return pytesseract.image_to_string(image, lang=profile.tesseract_lang).strip()
+    except pytesseract.TesseractNotFoundError:
+        return "[OCR unavailable: Tesseract binary not installed or not in PATH]"
+
+
+def generate_dossier_summary(
+    dossier_image: Image.Image,
+    country_scope: str | None,
+    ui_lang: str,
+    llm_complete_fn,
+    max_words: int = 350,
+) -> tuple[str, str, LocaleProfile]:
+    profile = get_active_locale_profile(country_scope=country_scope, ui_lang=ui_lang)
+    extracted_text = run_dossier_ocr(dossier_image, profile)
+    prompt = build_dossier_executive_summary_prompt(
+        dossier_text=extracted_text,
+        profile=profile,
+        max_words=max_words,
+    )
+    summary = llm_complete_fn(prompt)
+    return extracted_text, summary, profile
