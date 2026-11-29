@@ -5834,6 +5834,17 @@ def render_sovereign_tenant_header(tenant_data: Mapping[str, Any]) -> None:
 # === AUTO_SANITIZE_STALE_FORM_STATE_START ===
 def _sanitize_stale_streamlit_form_state() -> None:
     try:
+        from streamlit.delta_generator_ext import context_dg_stack
+        for stack_dg in list(context_dg_stack.get()):
+            if stack_dg is not None and getattr(stack_dg, "_form_data", None) is not None:
+                try:
+                    setattr(stack_dg, "_form_data", None)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    try:
         from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
         ctx = get_script_run_ctx()
     except Exception:
@@ -5872,19 +5883,16 @@ def _sanitize_stale_streamlit_form_state() -> None:
             except Exception:
                 pass
 
-        form_data = getattr(dg, "_form_data", None)
-        if form_data is not None and hasattr(form_data, "form_id"):
+        if hasattr(dg, "_form_data"):
             try:
-                if getattr(form_data, "form_id"):
-                    setattr(form_data, "form_id", "")
+                setattr(dg, "_form_data", None)
             except Exception:
                 pass
 
-        for parent_attr in ("_parent", "_root_dg"):
+        for parent_attr in ("_parent", "_root_dg", "_main_dg"):
             parent_dg = getattr(dg, parent_attr, None)
             if parent_dg is not None and id(parent_dg) not in visited:
                 queue.append(parent_dg)
-# === AUTO_SANITIZE_STALE_FORM_STATE_END ===
 
 
 def _render_home() -> None:
@@ -6316,14 +6324,57 @@ def _render_home() -> None:
         _sc_get_text = globals().get("get_text") if callable(globals().get("get_text")) else None
     _sc_txt = lambda k, fb: html.escape(str(_sc_get_text(k, _sc_lang))) if callable(_sc_get_text) else html.escape(fb)
     _sc_raw = lambda k, fb: str(_sc_get_text(k, _sc_lang)) if callable(_sc_get_text) else fb
-    _tab_purpose, _tab_benefits, _tab_guide, _tab_security = st.tabs([
-        _sc_raw("about_org_button_label", "Core Purpose"),
-        _sc_raw("benefits_button_label", "Institutional Benefits"),
-        _sc_raw("onboarding_guide_button_label", "Onboarding Guide"),
-        _sc_raw("security_tab_button_label", "Security & Anti-Spoofing"),
-    ])
+    if "nv_active_box" not in st.session_state:
+        st.session_state["nv_active_box"] = "purpose"
 
-    with _tab_purpose:
+    _nv_box_specs = [
+        ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "Core Purpose"), "#1d4ed8", "#38bdf8"),
+        ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "Institutional Benefits"), "#047857", "#34d399"),
+        ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "Onboarding Guide"), "#b45309", "#fbbf24"),
+        ("security", "nv_box_security", _sc_raw("security_tab_button_label", "Security & Anti-Spoofing"), "#991b1b", "#f87171"),
+    ]
+    _active_box = st.session_state.get("nv_active_box", "purpose")
+
+    _box_css_parts = []
+    for _b_key, _b_widget_key, _b_label, _b_bg, _b_accent in _nv_box_specs:
+        _is_sel = _active_box == _b_key
+        _border_style = f"2px solid #fde047" if _is_sel else f"1px solid {_b_accent}"
+        _shadow_style = f"0 0 0 2px rgba(253, 224, 71, 0.35)" if _is_sel else "none"
+        _opacity_val = "1.0" if _is_sel else "0.86"
+        _box_css_parts.append(
+            f"""
+            .st-key-{_b_widget_key} button {{
+                background: {_b_bg} !important;
+                color: #f8fafc !important;
+                border: {_border_style} !important;
+                border-radius: 10px !important;
+                padding: 8px 10px !important;
+                min-height: 44px !important;
+                font-weight: 700 !important;
+                font-size: 0.85rem !important;
+                box-shadow: {_shadow_style} !important;
+                opacity: {_opacity_val} !important;
+                transition: transform 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
+            }}
+            .st-key-{_b_widget_key} button:hover {{
+                opacity: 1.0 !important;
+                transform: translateY(-1px) !important;
+                border-color: #fde047 !important;
+            }}
+            """
+        )
+
+    st.markdown("<style>" + "".join(_box_css_parts) + "</style>", unsafe_allow_html=True)
+
+    _box_cols = st.columns(4, gap="small")
+    for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
+        with _box_cols[_idx]:
+            _prefix = "▸ " if _active_box == _b_key else ""
+            if st.button(f"{_prefix}{_b_label}", key=_b_widget_key, use_container_width=True):
+                st.session_state["nv_active_box"] = _b_key
+                _active_box = _b_key
+
+    if _active_box == "purpose":
         _about_heading = _sc_txt("about_org_heading", "The Core Essence Of NexusVault AGENTIC AI PROPOSAL & KYC INTAKE PORTAL")
         _about_body = _sc_raw("about_org_body", "<strong>NexusVault: Agentic AI Proposal &amp; KYC Intake Portal</strong> is a first-of-its-kind global portal designed to streamline how institutions receive solicited tenders and unsolicited proposals, verify entity identity and compliance (KYC), and conduct transparent evaluation from intake to award within a single, sovereign, and auditable gateway. Built with international governance standards and engineered with deep roots in Nigeria's public and institutional procurement landscape, the portal replaces what often takes weeks of manual review and heavy paperwork with a streamlined, verifiable digital workflow-simplified with automated intake, guided compliance checks, and clear audit trails.<br><br>Across both global and Nigerian operating environments, institutions face familiar vulnerabilities when proposal intake and vendor vetting rely on scattered emails, physical files, and disconnected spreadsheets: weeks lost to sorting documents and chasing missing records, inconsistent compliance checks, hidden conflicts of interest, and difficulty reconstructing how decisions were made. In Nigeria, where public and institutional stewardship demands strict alignment with Bureau of Public Procurement (BPP) principles, statutory entity credentials, and digital data-protection expectations, credibility depends on clear rules and verifiable proof at every stage. At the same time, cross-border agencies, donor-backed initiatives, and multi-jurisdictional enterprises require adaptable country profiles, clear multi-language interfaces, and standardized integrity controls that travel across borders without losing local compliance.<br><br>At the heart of the portal is an agentic AI and deterministic integrity workflow designed to streamline complex reviews while strengthening-never bypassing-institutional oversight. As proposals and KYC records enter the system, structured validation helps organize statutory and corporate credentials, flag missing items or expiries, surface potential beneficial-ownership or director overlaps across submissions, and highlight arithmetic or unit-price anomalies in commercial schedules. Evaluation committees and authorized administrators retain full decision authority, reviewing clear evidence, documented criteria, conflict-of-interest attestations, and immutable audit trails that protect fair competition, deter procurement leakage, and build lasting public and partner trust.<br><br>Institutions can participate directly by subscribing through the portal's structured onboarding lay-down process-configuring their jurisdiction, entity category, governance rules, and dedicated workspace step by step before going live. Whether used by a Nigerian ministry, agency, legislative body, or university-or adapted for international partners and multi-country deployments-the core purpose of this portal remains constant: to streamline what once took weeks of heavy paperwork and fragmented review into a transparent, defensible process where every proposal, every KYC check, and every evaluation milestone earns institutional trust.")
         _about_mission_title = _sc_txt("about_org_mission_title", "Sovereign Procurement &amp; Agentic AI Intelligence:")
@@ -6340,13 +6391,13 @@ def _render_home() -> None:
                     __ABOUT_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__ABOUT_MISSION_TITLE__</strong> __ABOUT_MISSION_BODY__
+                    <strong style="color: #fde047;">__ABOUT_MISSION_TITLE__</strong> __ABOUT_MISSION_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__ABOUT_ARCH_TITLE__</strong> __ABOUT_ARCH_BODY__
+                    <strong style="color: #fde047;">__ABOUT_ARCH_TITLE__</strong> __ABOUT_ARCH_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong>__ABOUT_GOV_TITLE__</strong> __ABOUT_GOV_BODY__
+                    <strong style="color: #fde047;">__ABOUT_GOV_TITLE__</strong> __ABOUT_GOV_BODY__
                 </p>
             </div>
             """
@@ -6361,7 +6412,7 @@ def _render_home() -> None:
             unsafe_allow_html=True,
         )
 
-    with _tab_benefits:
+    elif _active_box == "benefits":
         _benefits_heading = _sc_txt("benefits_heading", "Potential Benefits of the NexusVault Platform to Institutions")
         _benefit_volume_title = _sc_txt("benefit_volume_title", "Expanded Vendor Volume &amp; Revenue Generation Potential:")
         _benefit_volume_body = _sc_txt("benefit_volume_body", "By simplifying digital submission and removing geographic barriers, heavy courier costs, and physical access hurdles, the portal enables broader vendor participation from anywhere-increasing bidding volume, competitive tension, and revenue generation potential for the institution.")
@@ -6375,34 +6426,34 @@ def _render_home() -> None:
         _benefit_transparency_body = _sc_txt("benefit_transparency_body", "Standardized intake, timestamped submissions, and upfront published selection criteria reduce discretionary back-channeling and procurement leakage.")
         st.markdown(
             """
-            <div style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-left: 4px solid #38bdf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
+            <div style="background: linear-gradient(135deg, #0f172a 0%, #064e3b 100%); border-left: 4px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
                 <h3 style="color: #f8fafc; margin: 0 0 12px 0;">__BENEFITS_HEADING__</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__BENEFIT_VOLUME_TITLE__</strong> __BENEFIT_VOLUME_BODY__
+                    <strong style="color: #fde047;">__BENEFIT_VOLUME_TITLE__</strong> __BENEFIT_VOLUME_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__BENEFIT_REPUTATION_TITLE__</strong> __BENEFIT_REPUTATION_BODY__
+                    <strong style="color: #fde047;">__BENEFIT_REPUTATION_TITLE__</strong> __BENEFIT_REPUTATION_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__BENEFIT_GOVERNANCE_TITLE__</strong> __BENEFIT_GOVERNANCE_BODY__
+                    <strong style="color: #fde047;">__BENEFIT_GOVERNANCE_TITLE__</strong> __BENEFIT_GOVERNANCE_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__BENEFIT_COMPLIANCE_TITLE__</strong> __BENEFIT_COMPLIANCE_BODY__
+                    <strong style="color: #fde047;">__BENEFIT_COMPLIANCE_TITLE__</strong> __BENEFIT_COMPLIANCE_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
+                    <strong style="color: #fde047;">__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>Agentic AI Departmental Routing by Subject Heading:</strong> Automatically classifies and routes incoming proposals across the institution's departmental hierarchy based on subject headings-eliminating manual registry sorting, misdirected files, and administrative dispatch delays.
+                    <strong style="color: #fde047;">Agentic AI Departmental Routing by Subject Heading:</strong> Automatically classifies and routes incoming proposals across the institution's departmental hierarchy based on subject headings-eliminating manual registry sorting, misdirected files, and administrative dispatch delays.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>Deterministic Bid-Integrity &amp; Commercial Schedule Auditing:</strong> Flags missing or expired compliance certificates, surfaces cross-bid beneficial-ownership or director overlaps, and audits Bill of Quantities (BoQ) figures for arithmetic mismatches and unit-price outliers before committee evaluation.
+                    <strong style="color: #fde047;">Deterministic Bid-Integrity &amp; Commercial Schedule Auditing:</strong> Flags missing or expired compliance certificates, surfaces cross-bid beneficial-ownership or director overlaps, and audits Bill of Quantities (BoQ) figures for arithmetic mismatches and unit-price outliers before committee evaluation.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>Sovereign Multi-Tenant Isolation &amp; White-Label Autonomy:</strong> Provides each ministry, agency, legislature, university, NGO, or enterprise with a dedicated, isolated workspace, custom institutional branding, role-gated access, and 100% sovereign ownership of data, workflows, and audit trails.
+                    <strong style="color: #fde047;">Sovereign Multi-Tenant Isolation &amp; White-Label Autonomy:</strong> Provides each ministry, agency, legislature, university, NGO, or enterprise with a dedicated, isolated workspace, custom institutional branding, role-gated access, and 100% sovereign ownership of data, workflows, and audit trails.
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong>Multi-Jurisdictional &amp; Multi-Language Global Readiness:</strong> Supports Nigerian statutory and public-procurement alignment alongside adaptable country profiles, currencies, and multi-language interfaces for cross-border agencies, donor-backed programs, and international deployments.
+                    <strong style="color: #fde047;">Multi-Jurisdictional &amp; Multi-Language Global Readiness:</strong> Supports Nigerian statutory and public-procurement alignment alongside adaptable country profiles, currencies, and multi-language interfaces for cross-border agencies, donor-backed programs, and international deployments.
                 </p>
             </div>
             """
@@ -6420,628 +6471,387 @@ def _render_home() -> None:
             unsafe_allow_html=True,
         )
 
-    with _tab_guide:
+    elif _active_box == "guide":
         st.markdown(
             """
-            <div style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-left: 4px solid #38bdf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
+            <div style="background: linear-gradient(135deg, #0f172a 0%, #451a03 100%); border-left: 4px solid #fbbf24; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
                 <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Guide To Onboarding Your Institution</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>1. Structured Onboarding Lay-Down &amp; Workspace Setup:</strong> Complete the onboarding form below by selecting your country/jurisdiction profile, institutional classification (such as Ministry, Statutory Agency, Legislative Body, University, NGO, or Enterprise), governance/statutory rules, custom branding, and portal title-with draft saving and review verification before submission.
+                    <strong style="color: #fde047;">1. Structured Onboarding Lay-Down &amp; Workspace Setup:</strong> Complete the onboarding form below by selecting your country/jurisdiction profile, institutional classification (such as Ministry, Statutory Agency, Legislative Body, University, NGO, or Enterprise), governance/statutory rules, custom branding, and portal title-with draft saving and review verification before submission.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>2. Institutional Branding, Logo &amp; Non-Interference with <code>www</code> Domain:</strong> Your workspace reflects your institution's identity including its official logo. This portal does not and will not in any way interfere with your <code>www</code> institutional domain, website hosting, or existing web presence-it is not a general website, but a specially built platform engineered specifically to handle and streamline proposal intake, KYC verification, and evaluation workflows.
+                    <strong style="color: #fde047;">2. Institutional Branding, Logo &amp; Non-Interference with <code>www</code> Domain:</strong> Your workspace reflects your institution's identity including its official logo. This portal does not and will not in any way interfere with your <code>www</code> institutional domain, website hosting, or existing web presence-it is not a general website, but a specially built platform engineered specifically to handle and streamline proposal intake, KYC verification, and evaluation workflows.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>3. Dedicated Internal Admin Setup:</strong> Once activated, your institution receives a sovereign Internal Admin command center to configure procurement rules, publish solicited tenders, define evaluation committees, assign departmental structures, and oversee governance policies.
+                    <strong style="color: #fde047;">3. Dedicated Internal Admin Setup:</strong> Once activated, your institution receives a sovereign Internal Admin command center to configure procurement rules, publish solicited tenders, define evaluation committees, assign departmental structures, and oversee governance policies.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>4. Agentic AI Automatic Departmental Routing by Subject Heading:</strong> Rather than relying on manual desk dispatch, the portal's Agentic AI automatically reads each incoming proposal's subject heading and routes it straight to the matching level across your institution's departmental hierarchy for structured review.
+                    <strong style="color: #fde047;">4. Agentic AI Automatic Departmental Routing by Subject Heading:</strong> Rather than relying on manual desk dispatch, the portal's Agentic AI automatically reads each incoming proposal's subject heading and routes it straight to the matching level across your institution's departmental hierarchy for structured review.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>5. Solicited Tenant Links vs. Desk Operator Unsolicited Intake:</strong> Desk Operators have nothing to do with solicited vendors-solicited bidders must route exclusively through the client's official tenant links published in newspapers or other media platforms. Desk Officers only receive <strong>unsolicited proposals</strong> (digitizing them via scanner, phone/mobile capture, or walk-in intake). When a Desk Officer clicks <strong>Submit</strong>, the system automatically generates a tracking reference ID number, sends an automatic SMS and email acknowledgment to the vendor, and cross-references that tracking ID to the stored proposal file-without manual routing authority, policy-edit rights, or evaluation/scoring access.
+                    <strong style="color: #fde047;">5. Solicited Tenant Links vs. Desk Operator Unsolicited Intake:</strong> Desk Operators have nothing to do with solicited vendors-solicited bidders must route exclusively through the client's official tenant links published in newspapers or other media platforms. Desk Officers only receive <strong>unsolicited proposals</strong> (digitizing them via scanner, phone/mobile capture, or walk-in intake). When a Desk Officer clicks <strong>Submit</strong>, the system automatically generates a tracking reference ID number, sends an automatic SMS and email acknowledgment to the vendor, and cross-references that tracking ID to the stored proposal file-without manual routing authority, policy-edit rights, or evaluation/scoring access.
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong>6. Absolute Institutional Ownership &amp; Sovereign Isolation:</strong> Upon activation, your institution holds 100% sovereign ownership of its isolated tenant workspace, branding, vendor registry, evaluation records, award justifications, and immutable audit trails-completely separated from other tenants.
+                    <strong style="color: #fde047;">6. Absolute Institutional Ownership &amp; Sovereign Isolation:</strong> Upon activation, your institution holds 100% sovereign ownership of its isolated tenant workspace, branding, vendor registry, evaluation records, award justifications, and immutable audit trails-completely separated from other tenants.
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    with _tab_security:
+    elif _active_box == "security":
         st.markdown(
             """
-            <div style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-left: 4px solid #38bdf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
+            <div style="background: linear-gradient(135deg, #0f172a 0%, #450a0a 100%); border-left: 4px solid #f87171; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
                 <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Security &amp; Anti-Spoofing Controls for Online Proposals &amp; Bids</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>1. Anti-Spoofing, Official Tenant Link Binding &amp; Domain Protection:</strong> Online solicited bids route through dedicated client tenant links published in newspapers and official media rather than unverified endpoints. Request/tenant context checks and strict host/origin validation guard against spoofed submissions and cross-site request forgery, while keeping your existing <code>www</code> institutional domain untouched.
+                    <strong style="color: #fde047;">1. Anti-Spoofing, Official Tenant Link Binding &amp; Domain Protection:</strong> Online solicited bids route through dedicated client tenant links published in newspapers and official media rather than unverified endpoints. Request/tenant context checks and strict host/origin validation guard against spoofed submissions and cross-site request forgery, while keeping your existing <code>www</code> institutional domain untouched.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>2. Brute-Force, Credential Stuffing &amp; Automated Bot Defenses:</strong> Rate limiting, request throttling, progressive backoff/lockout controls, and session/state checks neutralize automated brute-force guessing, credential stuffing, and scripted flood attempts against intake or verification endpoints.
+                    <strong style="color: #fde047;">2. Brute-Force, Credential Stuffing &amp; Automated Bot Defenses:</strong> Rate limiting, request throttling, progressive backoff/lockout controls, and session/state checks neutralize automated brute-force guessing, credential stuffing, and scripted flood attempts against intake or verification endpoints.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>3. Bid Integrity, Replay Resistance &amp; Commercial Schedule Audits:</strong> Unique tracking reference IDs, timestamped intake logs, and deterministic integrity checks-flagging missing/expired statutory records, cross-bid beneficial-ownership/director overlaps, and BoQ arithmetic or unit-price outliers-protect submitted bids against silent tampering or post-hoc alteration.
+                    <strong style="color: #fde047;">3. Bid Integrity, Replay Resistance &amp; Commercial Schedule Audits:</strong> Unique tracking reference IDs, timestamped intake logs, and deterministic integrity checks-flagging missing/expired statutory records, cross-bid beneficial-ownership/director overlaps, and BoQ arithmetic or unit-price outliers-protect submitted bids against silent tampering or post-hoc alteration.
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong>4. Input Sanitization, Upload Validation &amp; Injection Hardening:</strong> HTML/script escaping, field/schema checks, and controlled file handling defend against cross-site scripting (XSS), malformed payloads, and injection tactics across proposal titles, vendor metadata, and schedules.
+                    <strong style="color: #fde047;">4. Input Sanitization, Upload Validation &amp; Injection Hardening:</strong> HTML/script escaping, field/schema checks, and controlled file handling defend against cross-site scripting (XSS), malformed payloads, and injection tactics across proposal titles, vendor metadata, and schedules.
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong>5. Zero-Trust Tenant Isolation &amp; Role Separation:</strong> Strict multi-tenant isolation separates institutional workspaces, while least-privilege boundaries separate Internal Admin governance, Desk Officer unsolicited physical/scanned intake, Agentic AI subject-heading routing, and Evaluation Committee scoring-preventing unauthorized access or single-point manipulation.
+                    <strong style="color: #fde047;">5. Zero-Trust Tenant Isolation &amp; Role Separation:</strong> Strict multi-tenant isolation separates institutional workspaces, while least-privilege boundaries separate Internal Admin governance, Desk Officer unsolicited physical/scanned intake, Agentic AI subject-heading routing, and Evaluation Committee scoring-preventing unauthorized access or single-point manipulation.
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.markdown(
-        """
-        <style>
-        div[data-testid="stTabs"] [data-baseweb="tab-list"] button[data-baseweb="tab"]:first-child,
-        div[data-testid="stTabs"] [role="tablist"] button[role="tab"]:first-child {
-            animation: onboarding-pulse 1.2s ease-in-out infinite !important;
-            border-radius: 8px !important;
-            border: 1px solid rgba(212, 175, 55, 0.85) !important;
-        }
-        @keyframes onboarding-pulse {
-            0%, 100% {
-                box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.15) !important;
-                background-color: rgba(212, 175, 55, 0.14) !important;
-                border-color: rgba(212, 175, 55, 0.65) !important;
-            }
-            50% {
-                box-shadow: 0 0 16px 5px rgba(212, 175, 55, 0.75) !important;
-                background-color: rgba(212, 175, 55, 0.45) !important;
-                border-color: rgba(255, 215, 0, 1.0) !important;
-            }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            div[data-testid="stTabs"] [data-baseweb="tab-list"] button[data-baseweb="tab"]:first-child,
-            div[data-testid="stTabs"] [role="tablist"] button[role="tab"]:first-child {
-                animation: none !important;
-                background-color: rgba(212, 175, 55, 0.25) !important;
-            }
-        }
-        @media (max-width: 768px) {
-            .onboarding-title-banner {
-                margin: 14px 0 !important;
-                padding: 12px 14px !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-            }
-            .onboarding-title-banner h2 {
-                font-size: 1.15rem !important;
-                letter-spacing: 0.6px !important;
-                line-height: 1.25 !important;
-                overflow-wrap: anywhere !important;
-            }
-            .onboarding-title-banner p {
-                font-size: 0.88rem !important;
-                line-height: 1.45 !important;
-                margin-bottom: 0 !important;
-                overflow-wrap: anywhere !important;
-            }
-            div[data-testid="stTabs"] [data-baseweb="tab-list"],
-            div[data-testid="stTabs"] [role="tablist"] {
-                flex-wrap: wrap !important;
-                gap: 6px !important;
-                margin-left: 0 !important;
-                padding-left: 0 !important;
-            }
-            div[data-testid="stTabs"] button[data-baseweb="tab"],
-            div[data-testid="stTabs"] button[role="tab"] {
-                max-width: 100% !important;
-                white-space: normal !important;
-                text-align: left !important;
-                padding: 8px 10px !important;
-                font-size: 0.85rem !important;
-                box-sizing: border-box !important;
-            }
-            div[data-testid="stMarkdownContainer"] div[style*="border-left: 4px solid #38bdf8"] {
-                padding: 16px 14px !important;
-                margin-left: 0 !important;
-                margin-right: 0 !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-                overflow-wrap: anywhere !important;
-            }
-            div[data-testid="stMarkdownContainer"] div[style*="color: #00FF66"] {
-                font-size: 0.82rem !important;
-                line-height: 1.4 !important;
-                padding: 0 8px !important;
-                overflow-wrap: anywhere !important;
-            }
-            .nv-hero-card { padding: 16px 14px !important; margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }
-            .nv-hero-flex { gap: 12px !important; width: 100% !important; max-width: 100% !important; }
-            .nv-hero-main { flex: 1 1 100% !important; min-width: 0 !important; width: 100% !important; max-width: 100% !important; }
-            .nv-hero-logo-wrap { max-width: 100% !important; width: 100% !important; }
-            .nv-hero-logo { width: 100% !important; max-width: 100% !important; height: auto !important; max-height: 68px !important; object-fit: contain !important; }
-            .nv-hero-title { font-size: 1.05rem !important; line-height: 1.28 !important; letter-spacing: 0.2px !important; }
-            .nv-hero-init { font-size: 0.88rem !important; line-height: 1.45 !important; }
-            .nv-nitda-pill { display: flex !important; width: 100% !important; max-width: 100% !important; padding: 8px 10px !important; gap: 6px !important; }
-            .nv-nitda-pill span { font-size: 0.78rem !important; line-height: 1.35 !important; text-align: left !important; }
-            .nv-sovereign-badge { width: 100% !important; max-width: 100% !important; padding: 10px 12px !important; gap: 10px !important; }
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
+
+    review_active = bool(
+        st.session_state.get("onboarding_review_mode", False)
+        and not st.session_state.get("onboarding_submitted", False)
     )
-    st.markdown(
-        """
-        <style>
-        div[data-testid="stTabs"] button[data-baseweb="tab"]:first-child,
-        div[data-testid="stTabs"] button[role="tab"]:first-child,
-        div[data-testid="stTabs"] button[data-baseweb="tab"]:first-child *,
-        div[data-testid="stTabs"] button[role="tab"]:first-child * {
-            color: #FACC15 !important;
-            font-weight: 800 !important;
-        }
-        .nv-review-verify-wrap {
-            background: rgba(250, 204, 21, 0.08);
-            border: 1px solid rgba(250, 204, 21, 0.45);
-            border-left: 4px solid #FACC15;
-            border-radius: 10px;
-            padding: 10px 14px 4px 14px;
-            margin: 10px 0 14px 0;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
-        [data-testid="stTooltipContent"],
-        [data-testid="stTooltipContent"] *,
-        div[role="tooltip"],
-        div[role="tooltip"] *,
-        div[data-testid="stPopoverBody"],
-        div[data-testid="stPopoverBody"] p,
-        div[data-testid="stPopoverBody"] li,
-        div[data-testid="stPopoverBody"] span,
-        div[data-testid="stPopoverBody"] strong {
-            color: #38BDF8 !important;
-        }
-        div[data-testid="stPopoverBody"] {
-            background: #071324 !important;
-            border: 1px solid rgba(56, 189, 248, 0.45) !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-    tab_new_onboard, tab_returning_login = st.tabs(
-        [
-            "🆕 New Organizational Onboarding",
-            "🔑 Returning Client Login / Resume Workspace",
+    submitted = False
+    preview_before_submit = False
+    confirm_final_onboard = False
+    uploaded_logo = None
+    if review_active:
+        uploaded_logo = st.session_state.get("onboarding_draft_logo")
+        _draft = dict(st.session_state.get("onboarding_draft_payload") or {})
+        st.subheader("Review Organizational Credentials Before Final Submission")
+        _summary_rows = [
+            {"Field": "Organizational Entity Name", "Value": str(_draft.get("org", ""))},
+            {"Field": "Entity Category", "Value": str(_draft.get("entity_type", ""))},
+            {"Field": "Official Dispatch Email", "Value": str(_draft.get("email", ""))},
+            {"Field": "Official Phone / SMS Gateway Contact", "Value": str(_draft.get("phone", ""))},
+            {"Field": "Institutional Headquarters Address", "Value": str(_draft.get("address", ""))},
+            {"Field": "Executive Chief Notification Node", "Value": str(_draft.get("admin_email", ""))},
+            {"Field": "Custom Portal Banner Title", "Value": str(_draft.get("custom_title", ""))},
+            {"Field": "Sub-Package", "Value": str(_draft.get("sub_package", ""))},
         ]
-    )
+        st.table(_summary_rows)
+        _rev_col_edit, _rev_col_confirm = st.columns(2)
+        with _rev_col_edit:
+            if st.button("Edit Organizational Credentials", key="nv_edit_onboarding_credentials_btn", use_container_width=True):
+                st.session_state["onboarding_review_mode"] = False
+                for _k, _v in _draft.items():
+                    if _v is not None:
+                        st.session_state[f"onboarding_edit_{_k}"] = _v
+                st.rerun()
+        with _rev_col_confirm:
+            if st.button("Confirm & Submit", key="nv_confirm_onboarding_submit_btn", use_container_width=True):
+                confirm_final_onboard = True
+                st.session_state["onboarding_review_mode"] = False
 
-    with tab_returning_login:
-        st.markdown(
-            """
-            <div style="background:rgba(15,23,42,0.78);border:1px solid rgba(56,189,248,0.35);
-                        border-radius:12px;padding:1.25rem 1.4rem;margin:0.75rem 0 1.1rem 0;">
-                <div style="font-size:0.78rem;font-weight:800;letter-spacing:0.12em;color:#38BDF8;text-transform:uppercase;">
-                    CONTINUATION &amp; DEFERRED ACTIVATION PORTAL
-                </div>
-                <div style="font-size:1.05rem;font-weight:700;color:#F8FAFC;margin-top:0.25rem;">
-                    Resume Your Provisioned Organizational Slug or Complete Subscription Activation
-                </div>
-                <div style="font-size:0.86rem;color:#CBD5E1;margin-top:0.35rem;">
-                    If you previously selected <strong>LATER</strong> during onboarding, enter your
-                    <strong>Organizational Workspace Slug</strong> or <strong>Registered Admin Email</strong> below
-                    to jump straight back to your saved workspace.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        resume_identifier = st.text_input(
-            "Organizational Workspace Slug or Registered Admin Email *",
-            placeholder="e.g., federalministry_a1b2c3d4 or admin@organization.gov.ng",
-            key="returning_tenant_identifier_input",
-            help=get_help_text("resume_identifier"),
-        )
-        if st.button(
-            "Access Provisioned Workspace & Subscription Portal",
-            type="primary",
-            use_container_width=True,
-            key="btn_returning_tenant_resume",
-        ):
-            ident = resume_identifier.strip()
-            if not ident:
-                st.warning("Please enter your Organizational Workspace Slug or Registered Admin Email.")
-            else:
-                try:
-                    resume_db = NexusDatabaseAdapter()
-                    resume_engine = NexusTenantLifecycleEngine(resume_db)
-                    matched_tenant = None
-                    if hasattr(resume_engine, "resume_login"):
-                        try:
-                            matched_tenant = resume_engine.resume_login(ident)
-                        except Exception:
-                            matched_tenant = None
-                    if matched_tenant is None and hasattr(resume_db, "get_tenant_by_slug"):
-                        matched_tenant = resume_db.get_tenant_by_slug(ident.lower())
-                    if matched_tenant is None and hasattr(resume_db, "get_tenant_by_email"):
-                        matched_tenant = resume_db.get_tenant_by_email(ident.lower())
-                    if matched_tenant is None and hasattr(resume_db, "list_tenants"):
-                        for candidate in resume_db.list_tenants():
-                            c_slug = str(candidate.get("slug", "")).strip().lower()
-                            c_email = str(candidate.get("admin_email", "")).strip().lower()
-                            if ident.lower() in {c_slug, c_email}:
-                                matched_tenant = candidate
-                                break
-                    if matched_tenant is None:
-                        st.error(
-                            "No provisioned organizational workspace matched that slug or admin email. "
-                            "Please verify your credentials or complete New Organizational Onboarding."
-                        )
-                    else:
-                        st.session_state["onboarded_tenant_id"] = str(matched_tenant["tenant_id"])
-                        st.session_state["onboarded_tenant_slug"] = str(matched_tenant["slug"])
-                        st.session_state["corp_name"] = str(matched_tenant.get("org_name", ""))
-                        st.session_state["admin_email"] = str(matched_tenant.get("admin_email", ""))
-                        st.session_state["show_tenant_checkout"] = False
-                        st.session_state["onboarding_submitted"] = True
-                        st.rerun()
-                except Exception as exc:
-                    logging.exception("Returning client resume login failed.")
-                    st.error(f"Unable to resume tenant session: {exc}")
+    if not review_active:
+        _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
+        _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
+        _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
 
-    with tab_new_onboard:
-        st.markdown(
-            """
-            <div class="onboarding-title-banner">
-                <h2>👉 ONBOARDING MODULE 👇</h2>
-                <p>For further guide details, click the <strong>?</strong> mark beside any onboarding field.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        render_active_guide_panel(
-            "organization_onboarding",
-            default_key="entity_type",
-        )
+        def _otxt(key: str, fallback_en: str) -> str:
+            if "_i18n_text" in globals() and callable(globals()["_i18n_text"]):
+                return str(globals()["_i18n_text"](key, _onboard_lang))
+            try:
+                from src.i18n_staging import get_text as _staging_get_text
+                return str(_staging_get_text(key, _onboard_lang))
+            except Exception:
+                return fallback_en
 
-        confirm_final_onboard = False
-        if st.session_state.get("onboarding_review_mode", False) and not st.session_state.get("onboarding_submitted", False):
-            draft = st.session_state.get("onboarding_draft_payload", {})
+        _profile_cats = list(getattr(_onboard_profile, "entity_categories", ()) or ())
+        _localized_cats = None
+        if not (str(getattr(_onboard_profile, "code", "")).upper() == "NG" and _onboard_lang == "en" and _profile_cats):
+            try:
+                from src.i18n_staging import TRANSLATIONS as _i18n_map
+                _cand_cats = _i18n_map.get(_onboard_lang, {}).get("entity_categories")
+                if isinstance(_cand_cats, (list, tuple)) and _cand_cats:
+                    _localized_cats = list(_cand_cats)
+            except Exception:
+                _localized_cats = None
+        _entity_options = _profile_cats if (str(getattr(_onboard_profile, "code", "")).upper() == "NG" and _onboard_lang == "en" and _profile_cats) else (_localized_cats if _localized_cats is not None else _profile_cats)
+        if not _entity_options:
+            _entity_options = [
+                "Public University / Polytechnic / Research Institute (Academic Sector)",
+                "Multinational Funder / UN Agency / International NGO (Humanitarian Sector)",
+                "National Assembly / Parliament / Legislative Directorate",
+                "Federal Ministry, Department, or Agency (MDA)",
+                "State Ministry, Department, or Agency (MDA)",
+                "Private Limited Company / Enterprise (Commercial Sector)",
+                "Non-Profit Foundation / Civil Society Organization",
+            ]
+        _entity_idx = (
+            _entity_options.index(_draft_seed["entity_type"])
+            if _draft_seed.get("entity_type") in _entity_options
+            else 0
+        )
+        _tier_options = list(getattr(_onboard_profile, "admin_tiers", ()) or ())
+        if not _tier_options:
+            _tier_options = [
+                "Sovereign Legislative & Statutory Node",
+                "Custom Government Parastatal Node",
+                "Enterprise Commercial Node",
+                "NGO & Donor Grant Node",
+                "Sovereign Academic Research Node",
+            ]
+        _tier_idx = (
+            _tier_options.index(_draft_seed["sub_package"])
+            if _draft_seed.get("sub_package") in _tier_options
+            else 0
+        )
+        _step1_title = _otxt("onboarding_step1_heading", "Step 1: Organizational Classification & Domain Setup")
+        _entity_cat_label = _otxt("entity_category_label", "Select Organization / Entity Category*")
+        _org_name_label = _otxt("org_name_label", "Organizational Entity Name*")
+        _dispatch_email_label = _otxt("dispatch_email_label", "Official Dispatch Email*")
+        _phone_contact_label = _otxt("phone_contact_label", "Official Phone / SMS Gateway Contact*")
+        _hq_address_label = _otxt("hq_address_label", "Institutional Headquarters Address*")
+        _admin_email_label = _otxt("admin_email_label", "Executive Chief Notification Node (EG, Director, Perm Sec. etc.)")
+        _step2_title = _otxt("onboarding_step2_heading", "Step 2: Branding & Custom Portal Heading")
+        _custom_title_label = _otxt("custom_title_label", "Custom Portal Banner Title")
+        _tier_label = _otxt("tier_label", "SaaS Sovereign Tier*")
+        _logo_upload_label = _otxt("logo_upload_label", "Upload Official Institutional Branding Logo (PNG/JPG)")
+
+        _example_org = str(getattr(_onboard_profile, "example_org", "") or "Federal Ministry of Technology")
+        _example_email = str(getattr(_onboard_profile, "example_email", "") or "contact@entity.gov.ng")
+        _example_phone = str(getattr(_onboard_profile, "example_phone", "") or "+234 803 000 0000")
+        _example_address = str(getattr(_onboard_profile, "example_address", "") or "Central Area, Abuja")
+
+        with st.form("corporate_onboarding_form"):
             st.markdown(
-                """
-                <div style="background:linear-gradient(135deg,#0B192C 0%,#132A46 100%);
-                            border:1.5px solid #38BDF8;border-radius:12px;padding:1.25rem 1.4rem;margin-bottom:1rem;">
-                    <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.12em;color:#38BDF8;text-transform:uppercase;">
-                        PRE-SUBMISSION CREDENTIAL VERIFICATION
-                    </div>
-                    <div style="font-size:1.08rem;font-weight:800;color:#FFFFFF;margin-top:0.25rem;">
-                        Review Your Organizational Credentials Before Final Activation Submission
-                    </div>
-                </div>
-                """,
+                f"<div class='section-hdr'>{_step1_title}</div>"
+                "<style>"
+                "[data-testid=\"stForm\"] [data-testid=\"stSelectbox\"]:has([aria-label*=\"Select Organization / Entity Category*\"]) label,"
+                "[data-testid=\"stForm\"] [data-testid=\"stSelectbox\"]:has([aria-label*=\"Select Organization / Entity Category*\"]) label p {"
+                "  color: #FACC15 !important;"
+                "  font-weight: 700 !important;"
+                "}"
+                "[data-testid=\"stForm\"] input,"
+                "[data-testid=\"stForm\"] textarea,"
+                "[data-testid=\"stForm\"] [data-baseweb=\"select\"] > div,"
+                "[data-testid=\"stForm\"] [data-baseweb=\"input\"] > div {"
+                "  background-color: #000000 !important;"
+                "  border-color: #475569 !important;"
+                "}"
+                "[data-testid=\"stForm\"] input:focus,"
+                "[data-testid=\"stForm\"] textarea:focus,"
+                "[data-testid=\"stForm\"] [data-baseweb=\"select\"] > div:focus-within,"
+                "[data-testid=\"stForm\"] [data-baseweb=\"input\"] > div:focus-within {"
+                "  background-color: #000000 !important;"
+                "  border-color: #FACC15 !important;"
+                "}"
+                "</style>",
                 unsafe_allow_html=True,
             )
-            st.table(
-                [
-                    {"Credential Field": "Entity Category", "Entered Value": draft.get("entity_type", "")},
-                    {"Credential Field": "Organizational Entity Name", "Entered Value": draft.get("org", "")},
-                    {"Credential Field": "Official Corporate Email", "Entered Value": draft.get("email", "")},
-                    {"Credential Field": "Designated Admin Email", "Entered Value": draft.get("admin_email", "")},
-                    {"Credential Field": "Official Phone Line", "Entered Value": draft.get("phone", "")},
-                    {"Credential Field": "Headquarters Address", "Entered Value": draft.get("address", "")},
-                    {"Credential Field": "Custom Portal Heading", "Entered Value": draft.get("custom_title", "")},
-                    {"Credential Field": "Selected SaaS Sovereign Tier", "Entered Value": draft.get("sub_package", "")},
-                ]
+            entity_type = st.selectbox(
+                _entity_cat_label,
+                _entity_options,
+                index=_entity_idx,
+                help=get_help_text("entity_type"),
             )
-            col_edit_btn, col_confirm_btn = st.columns(2)
-            with col_edit_btn:
-                if st.button("✏️ Edit Organizational Credentials", use_container_width=True, key="btn_edit_onboard_draft"):
-                    st.session_state["onboarding_review_mode"] = False
-                    st.rerun()
-            with col_confirm_btn:
-                confirm_final_onboard = st.button(
-                    "✅ Confirm & Submit Organizational Node for Activation",
-                    type="primary",
-                    use_container_width=True,
-                    key="btn_confirm_final_onboard",
+
+            col_a, col_b = st.columns(2)
+            with col_a:
+                corp_name = st.text_input(
+                    _org_name_label,
+                    value=str(_draft_seed.get("org") or ""),
+                    placeholder=f"e.g., {_example_org}",
+                    help=get_help_text("organization_name"),
                 )
-        review_active = bool(
-            st.session_state.get("onboarding_review_mode", False)
-            and not st.session_state.get("onboarding_submitted", False)
-        )
-        submitted = False
-        preview_before_submit = False
-        uploaded_logo = None
-        if review_active:
-            uploaded_logo = st.session_state.get("onboarding_draft_logo")
+                corp_email = st.text_input(
+                    _dispatch_email_label,
+                    value=str(_draft_seed.get("email") or ""),
+                    placeholder=_example_email,
+                    help=get_help_text("corporate_email"),
+                )
 
-        if not review_active:
-            _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
-            _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
-            _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
+            with col_b:
+                corp_phone = st.text_input(
+                    _phone_contact_label,
+                    value=str(_draft_seed.get("phone") or ""),
+                    placeholder=_example_phone,
+                    help=get_help_text("contact_phone"),
+                )
+                corp_address = st.text_input(
+                    _hq_address_label,
+                    value=str(_draft_seed.get("address") or ""),
+                    placeholder=_example_address,
+                    help=get_help_text("organization_address"),
+                )
+                admin_email = st.text_input(
+                    _admin_email_label,
+                    value=str(_draft_seed.get("admin_email") or ""),
+                    placeholder="executive-office@entity.org",
+                    help=get_help_text("admin_email"),
+                )
 
-            def _otxt(key: str, fallback_en: str) -> str:
-                if "_i18n_text" in globals() and callable(globals()["_i18n_text"]):
-                    return str(globals()["_i18n_text"](key, _onboard_lang))
-                try:
-                    from src.i18n_staging import get_text as _staging_get_text
-                    return str(_staging_get_text(key, _onboard_lang))
-                except Exception:
-                    return fallback_en
-
-            _profile_cats = list(getattr(_onboard_profile, "entity_categories", ()) or ())
-            _localized_cats = None
-            if not (str(getattr(_onboard_profile, "code", "")).upper() == "NG" and _onboard_lang == "en" and _profile_cats):
-                try:
-                    from src.i18n_staging import TRANSLATIONS as _i18n_map
-                    _cand_cats = _i18n_map.get(_onboard_lang, {}).get("entity_categories")
-                    if isinstance(_cand_cats, (list, tuple)) and _cand_cats:
-                        _localized_cats = list(_cand_cats)
-                except Exception:
-                    _localized_cats = None
-            _entity_options = _profile_cats if (str(getattr(_onboard_profile, "code", "")).upper() == "NG" and _onboard_lang == "en" and _profile_cats) else (_localized_cats if _localized_cats is not None else _profile_cats)
-            if not _entity_options:
-                _entity_options = [
-                    "Public University / Polytechnic / Research Institute (Academic Sector)",
-                    "Multinational Funder / UN Agency / International NGO (Humanitarian Sector)",
-                    "National Assembly / Parliament / Legislative Directorate",
-                    "Federal Ministry, Department, or Agency (MDA)",
-                    "State Ministry, Department, or Agency (MDA)",
-                    "Private Limited Company / Enterprise (Commercial Sector)",
-                    "Non-Profit Foundation / Civil Society Organization",
-                ]
-            _entity_idx = (
-                _entity_options.index(_draft_seed["entity_type"])
-                if _draft_seed.get("entity_type") in _entity_options
-                else 0
+            st.markdown(
+                f"<div class='section-hdr'>{_step2_title}</div>",
+                unsafe_allow_html=True,
             )
-            _tier_options = list(getattr(_onboard_profile, "admin_tiers", ()) or ())
-            if not _tier_options:
-                _tier_options = [
-                    "Sovereign Legislative & Statutory Node",
-                    "Custom Government Parastatal Node",
-                    "Enterprise Commercial Node",
-                    "NGO & Donor Grant Node",
-                    "Sovereign Academic Research Node",
-                ]
-            _tier_idx = (
-                _tier_options.index(_draft_seed["sub_package"])
-                if _draft_seed.get("sub_package") in _tier_options
-                else 0
+            col_c, col_d = st.columns(2)
+            with col_c:
+                custom_title_input = st.text_input(
+                    _custom_title_label,
+                    value=str(_draft_seed.get("custom_title") or st.session_state["custom_portal_heading"]),
+                    help=get_help_text("custom_title"),
+                )
+                sub_package = st.selectbox(
+                    _tier_label,
+                    _tier_options,
+                    index=_tier_idx,
+                    help=get_help_text("subscription_tier"),
+                )
+            with col_d:
+                uploaded_logo = st.file_uploader(
+                    _logo_upload_label,
+                    type=["png", "jpg", "jpeg"],
+                    help=get_help_text("institutional_logo"),
+                )
+
+            st.markdown('<div class="nv-review-verify-wrap">', unsafe_allow_html=True)
+            _cb_col, _q_col = st.columns([0.82, 0.18])
+            with _cb_col:
+                preview_before_submit = st.checkbox(
+                    "\U0001F50D **Review & Verify Credentials on Summary Card Before Final Commit** *(Uncheck to Submit Immediately)*",
+                    value=False,
+                )
+            with _q_col:
+                with st.popover("? Why this?", use_container_width=True):
+                    st.markdown(
+                        "**Why this checkbox exists:**\n\n"
+                        "- **Checked:** Opens a full summary card of your organizational node, domain scope, and compliance/credential entries so you can double-check accuracy before final commit.\n"
+                        "- **Unchecked:** Submits your onboarding details straight through for approval and activation."
+                    )
+            st.markdown('</div>', unsafe_allow_html=True)
+            submitted = st.form_submit_button(
+                "Submit Organizational Node for Approval and Activation",
+                use_container_width=True,
             )
-            _step1_title = _otxt("onboarding_step1_heading", "Step 1: Organizational Classification & Domain Setup")
-            _entity_cat_label = _otxt("entity_category_label", "Select Organization / Entity Category*")
-            _org_name_label = _otxt("org_name_label", "Organizational Entity Name*")
-            _dispatch_email_label = _otxt("dispatch_email_label", "Official Dispatch Email*")
-            _phone_contact_label = _otxt("phone_contact_label", "Official Phone / SMS Gateway Contact*")
-            _hq_address_label = _otxt("hq_address_label", "Institutional Headquarters Address*")
-            _admin_email_label = _otxt("admin_email_label", "Executive Chief Notification Node (EG, Director, Perm Sec. etc.)")
-            _step2_title = _otxt("onboarding_step2_heading", "Step 2: Branding & Custom Portal Heading")
-            _custom_title_label = _otxt("custom_title_label", "Custom Portal Banner Title")
-            _tier_label = _otxt("tier_label", "SaaS Sovereign Tier*")
-            _logo_upload_label = _otxt("logo_upload_label", "Upload Official Institutional Branding Logo (PNG/JPG)")
+            _live_draft_snapshot = {
+                "entity_type": entity_type,
+                "org": corp_name.strip(),
+                "email": corp_email.strip(),
+                "phone": corp_phone.strip(),
+                "address": corp_address.strip(),
+                "admin_email": admin_email.strip(),
+                "custom_title": custom_title_input.strip(),
+                "sub_package": sub_package,
+            }
+            st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
+            _persist_client_working_environment(_live_draft_snapshot)
 
-            _example_org = str(getattr(_onboard_profile, "example_org", "") or "Federal Ministry of Technology")
-            _example_email = str(getattr(_onboard_profile, "example_email", "") or "contact@entity.gov.ng")
-            _example_phone = str(getattr(_onboard_profile, "example_phone", "") or "+234 803 000 0000")
-            _example_address = str(getattr(_onboard_profile, "example_address", "") or "Central Area, Abuja")
-
-            with st.form("corporate_onboarding_form"):
-                st.markdown(
-                    f"<div class='section-hdr'>{_step1_title}</div>"
-                    "<style>"
-                    "[data-testid=\"stForm\"] [data-testid=\"stSelectbox\"]:has([aria-label*=\"Select Organization / Entity Category*\"]) label,"
-                    "[data-testid=\"stForm\"] [data-testid=\"stSelectbox\"]:has([aria-label*=\"Select Organization / Entity Category*\"]) label p {"
-                    "  color: #FACC15 !important;"
-                    "  font-weight: 700 !important;"
-                    "}"
-                    "[data-testid=\"stForm\"] input,"
-                    "[data-testid=\"stForm\"] textarea,"
-                    "[data-testid=\"stForm\"] [data-baseweb=\"select\"] > div,"
-                    "[data-testid=\"stForm\"] [data-baseweb=\"input\"] > div {"
-                    "  background-color: #000000 !important;"
-                    "  border-color: #475569 !important;"
-                    "}"
-                    "[data-testid=\"stForm\"] input:focus,"
-                    "[data-testid=\"stForm\"] textarea:focus,"
-                    "[data-testid=\"stForm\"] [data-baseweb=\"select\"] > div:focus-within,"
-                    "[data-testid=\"stForm\"] [data-baseweb=\"input\"] > div:focus-within {"
-                    "  background-color: #000000 !important;"
-                    "  border-color: #FACC15 !important;"
-                    "}"
-                    "</style>",
-                    unsafe_allow_html=True,
+    if submitted or confirm_final_onboard:
+        if confirm_final_onboard and st.session_state.get("onboarding_draft_payload"):
+            _d = st.session_state["onboarding_draft_payload"]
+            org = _d["org"]
+            email = _d["email"]
+            phone = _d["phone"]
+            address = _d["address"]
+            entity_type = _d["entity_type"]
+            admin_email = _d["admin_email"]
+            custom_title_input = _d["custom_title"]
+            sub_package = _d["sub_package"]
+        else:
+            org = corp_name.strip()
+            email = corp_email.strip()
+            phone = corp_phone.strip()
+            address = corp_address.strip()
+        if not org or not email or not phone or not address:
+            st.error(
+                "⚠️ Please fill in all required organizational entity fields "
+                "marked with an asterisk (*)."
+            )
+        elif submitted and preview_before_submit and not confirm_final_onboard:
+            st.session_state["onboarding_draft_payload"] = {
+                "entity_type": entity_type,
+                "org": org,
+                "email": email,
+                "admin_email": admin_email.strip() or email,
+                "phone": phone,
+                "address": address,
+                "custom_title": custom_title_input.strip(),
+                "sub_package": sub_package,
+            }
+            st.session_state["onboarding_draft_logo"] = uploaded_logo
+            st.session_state["onboarding_review_mode"] = True
+            st.rerun()
+        else:
+            st.session_state["onboarding_review_mode"] = False
+            client_id = str(uuid.uuid4())[:8]
+            slug_prefix = re.sub(r"[^a-zA-Z0-9]", "", org.lower())[:15] or "tenant"
+            tenant_slug = f"{slug_prefix}_{client_id}"
+            logo_filename = ""
+            logo_file_path: Path | None = None
+            try:
+                if uploaded_logo is not None:
+                    logo_filename = _store_tenant_logo(tenant_slug, uploaded_logo)
+                    logo_file_path = _tenant_logo_directory() / logo_filename
+                db.create_tenant_onboarding(
+                    {
+                        "tenant_slug": tenant_slug,
+                        "full_corporation_name": org,
+                        "institution_category": entity_type,
+                        "logo_path": logo_filename,
+                        "cac_registration_number": "N/A",
+                        "admin_email": admin_email.strip() or email,
+                        "admin_phone": phone,
+                    }
                 )
-                entity_type = st.selectbox(
-                    _entity_cat_label,
-                    _entity_options,
-                    index=_entity_idx,
-                    help=get_help_text("entity_type"),
+                lifecycle_database = NexusDatabaseAdapter()
+                lifecycle_engine = NexusTenantLifecycleEngine(lifecycle_database)
+                lifecycle_tenant = lifecycle_engine.register_tenant(
+                    org,
+                    admin_email.strip() or email,
                 )
-
-                col_a, col_b = st.columns(2)
-                with col_a:
-                    corp_name = st.text_input(
-                        _org_name_label,
-                        value=str(_draft_seed.get("org") or ""),
-                        placeholder=f"e.g., {_example_org}",
-                        help=get_help_text("organization_name"),
-                    )
-                    corp_email = st.text_input(
-                        _dispatch_email_label,
-                        value=str(_draft_seed.get("email") or ""),
-                        placeholder=_example_email,
-                        help=get_help_text("corporate_email"),
-                    )
-
-                with col_b:
-                    corp_phone = st.text_input(
-                        _phone_contact_label,
-                        value=str(_draft_seed.get("phone") or ""),
-                        placeholder=_example_phone,
-                        help=get_help_text("contact_phone"),
-                    )
-                    corp_address = st.text_input(
-                        _hq_address_label,
-                        value=str(_draft_seed.get("address") or ""),
-                        placeholder=_example_address,
-                        help=get_help_text("organization_address"),
-                    )
-                    admin_email = st.text_input(
-                        _admin_email_label,
-                        value=str(_draft_seed.get("admin_email") or ""),
-                        placeholder="executive-office@entity.org",
-                        help=get_help_text("admin_email"),
-                    )
-
-                st.markdown(
-                    f"<div class='section-hdr'>{_step2_title}</div>",
-                    unsafe_allow_html=True,
-                )
-                col_c, col_d = st.columns(2)
-                with col_c:
-                    custom_title_input = st.text_input(
-                        _custom_title_label,
-                        value=str(_draft_seed.get("custom_title") or st.session_state["custom_portal_heading"]),
-                        help=get_help_text("custom_title"),
-                    )
-                    sub_package = st.selectbox(
-                        _tier_label,
-                        _tier_options,
-                        index=_tier_idx,
-                        help=get_help_text("subscription_tier"),
-                    )
-                with col_d:
-                    uploaded_logo = st.file_uploader(
-                        _logo_upload_label,
-                        type=["png", "jpg", "jpeg"],
-                        help=get_help_text("institutional_logo"),
-                    )
-
-                st.markdown('<div class="nv-review-verify-wrap">', unsafe_allow_html=True)
-                _cb_col, _q_col = st.columns([0.82, 0.18])
-                with _cb_col:
-                    preview_before_submit = st.checkbox(
-                        "\U0001F50D **Review & Verify Credentials on Summary Card Before Final Commit** *(Uncheck to Submit Immediately)*",
-                        value=False,
-                    )
-                with _q_col:
-                    with st.popover("? Why this?", use_container_width=True):
-                        st.markdown(
-                            "**Why this checkbox exists:**\n\n"
-                            "- **Checked:** Opens a full summary card of your organizational node, domain scope, and compliance/credential entries so you can double-check accuracy before final commit.\n"
-                            "- **Unchecked:** Submits your onboarding details straight through for approval and activation."
+            except Exception as exc:
+                logging.exception("Tenant onboarding failed.")
+                if logo_file_path is not None:
+                    try:
+                        logo_file_path.unlink(missing_ok=True)
+                    except OSError:
+                        logging.exception(
+                            "Could not remove the unregistered logo for tenant %s.",
+                            tenant_slug,
                         )
-                st.markdown('</div>', unsafe_allow_html=True)
-                submitted = st.form_submit_button(
-                    "Submit Organizational Node for Approval and Activation",
-                    use_container_width=True,
-                )
-                _live_draft_snapshot = {
-                    "entity_type": entity_type,
-                    "org": corp_name.strip(),
-                    "email": corp_email.strip(),
-                    "phone": corp_phone.strip(),
-                    "address": corp_address.strip(),
-                    "admin_email": admin_email.strip(),
-                    "custom_title": custom_title_input.strip(),
-                    "sub_package": sub_package,
-                }
-                st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
-                _persist_client_working_environment(_live_draft_snapshot)
-
-        if submitted or confirm_final_onboard:
-            if confirm_final_onboard and st.session_state.get("onboarding_draft_payload"):
-                _d = st.session_state["onboarding_draft_payload"]
-                org = _d["org"]
-                email = _d["email"]
-                phone = _d["phone"]
-                address = _d["address"]
-                entity_type = _d["entity_type"]
-                admin_email = _d["admin_email"]
-                custom_title_input = _d["custom_title"]
-                sub_package = _d["sub_package"]
+                st.error(f"Tenant onboarding failed: {exc}")
             else:
-                org = corp_name.strip()
-                email = corp_email.strip()
-                phone = corp_phone.strip()
-                address = corp_address.strip()
-            if not org or not email or not phone or not address:
-                st.error(
-                    "⚠️ Please fill in all required organizational entity fields "
-                    "marked with an asterisk (*)."
-                )
-            elif submitted and preview_before_submit and not confirm_final_onboard:
-                st.session_state["onboarding_draft_payload"] = {
-                    "entity_type": entity_type,
-                    "org": org,
-                    "email": email,
-                    "admin_email": admin_email.strip() or email,
-                    "phone": phone,
-                    "address": address,
-                    "custom_title": custom_title_input.strip(),
-                    "sub_package": sub_package,
-                }
-                st.session_state["onboarding_draft_logo"] = uploaded_logo
-                st.session_state["onboarding_review_mode"] = True
+                st.session_state["current_client_id"] = client_id
+                st.session_state["entity_type"] = entity_type
+                st.session_state["corp_name"] = org
+                st.session_state["corp_email"] = email
+                st.session_state["corp_phone"] = phone
+                st.session_state["corp_address"] = address
+                st.session_state["sub_package"] = sub_package
+                st.session_state["admin_email"] = admin_email.strip() or email
+                st.session_state["custom_portal_heading"] = custom_title_input.strip()
+                _onboard_base_slug = str(lifecycle_tenant["slug"])
+                st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
+                st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"
+                st.session_state["onboarded_admin_slug"] = f"{_onboard_base_slug}-admin"
+                st.session_state["onboarded_tenant_id"] = lifecycle_tenant["tenant_id"]
+                st.session_state["onboarding_submitted"] = True
+                st.session_state.pop("onboarding_draft_payload", None)
+                st.session_state.pop("_draft_last_saved", None)
+                _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
+                _db_clear_working_state("draft::corporate_onboarding")
+                _persist_client_working_environment()
                 st.rerun()
-            else:
-                st.session_state["onboarding_review_mode"] = False
-                client_id = str(uuid.uuid4())[:8]
-                slug_prefix = re.sub(r"[^a-zA-Z0-9]", "", org.lower())[:15] or "tenant"
-                tenant_slug = f"{slug_prefix}_{client_id}"
-                logo_filename = ""
-                logo_file_path: Path | None = None
-                try:
-                    if uploaded_logo is not None:
-                        logo_filename = _store_tenant_logo(tenant_slug, uploaded_logo)
-                        logo_file_path = _tenant_logo_directory() / logo_filename
-                    db.create_tenant_onboarding(
-                        {
-                            "tenant_slug": tenant_slug,
-                            "full_corporation_name": org,
-                            "institution_category": entity_type,
-                            "logo_path": logo_filename,
-                            "cac_registration_number": "N/A",
-                            "admin_email": admin_email.strip() or email,
-                            "admin_phone": phone,
-                        }
-                    )
-                    lifecycle_database = NexusDatabaseAdapter()
-                    lifecycle_engine = NexusTenantLifecycleEngine(lifecycle_database)
-                    lifecycle_tenant = lifecycle_engine.register_tenant(
-                        org,
-                        admin_email.strip() or email,
-                    )
-                except Exception as exc:
-                    logging.exception("Tenant onboarding failed.")
-                    if logo_file_path is not None:
-                        try:
-                            logo_file_path.unlink(missing_ok=True)
-                        except OSError:
-                            logging.exception(
-                                "Could not remove the unregistered logo for tenant %s.",
-                                tenant_slug,
-                            )
-                    st.error(f"Tenant onboarding failed: {exc}")
-                else:
-                    st.session_state["current_client_id"] = client_id
-                    st.session_state["entity_type"] = entity_type
-                    st.session_state["corp_name"] = org
-                    st.session_state["corp_email"] = email
-                    st.session_state["corp_phone"] = phone
-                    st.session_state["corp_address"] = address
-                    st.session_state["sub_package"] = sub_package
-                    st.session_state["admin_email"] = admin_email.strip() or email
-                    st.session_state["custom_portal_heading"] = custom_title_input.strip()
-                    _onboard_base_slug = str(lifecycle_tenant["slug"])
-                    st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
-                    st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"
-                    st.session_state["onboarded_admin_slug"] = f"{_onboard_base_slug}-admin"
-                    st.session_state["onboarded_tenant_id"] = lifecycle_tenant["tenant_id"]
-                    st.session_state["onboarding_submitted"] = True
-                    st.session_state.pop("onboarding_draft_payload", None)
-                    st.session_state.pop("_draft_last_saved", None)
-                    _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
-                    _db_clear_working_state("draft::corporate_onboarding")
-                    _persist_client_working_environment()
-                    st.rerun()
 
     st.markdown(
         """
@@ -8026,7 +7836,35 @@ if st.query_params.get("mode") == "dev" and _raw_portal is None:
     st.session_state.pop("dev_grant_input", None)
     st.session_state["_primary_workspace"] = "Developer Console"
     st.session_state["_primary_workspace_selection"] = "Developer Console"
-    _sanitize_stale_streamlit_form_state()
+    if "_sanitize_stale_streamlit_form_state" in globals() and callable(globals()["_sanitize_stale_streamlit_form_state"]):
+        globals()["_sanitize_stale_streamlit_form_state"]()
+    else:
+        try:
+            from streamlit.delta_generator_ext import context_dg_stack
+            for _stack_dg in list(context_dg_stack.get()):
+                if _stack_dg is not None and hasattr(_stack_dg, "_form_data"):
+                    try:
+                        setattr(_stack_dg, "_form_data", None)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        try:
+            from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+            _ctx = get_script_run_ctx()
+            if _ctx is not None:
+                for _attr in ("form_id_stack", "_form_id_stack"):
+                    _stack = getattr(_ctx, _attr, None)
+                    if isinstance(_stack, list):
+                        _stack.clear()
+                for _attr in ("current_form_id", "_current_form_id"):
+                    if hasattr(_ctx, _attr):
+                        try:
+                            setattr(_ctx, _attr, None)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
     st.sidebar.radio(
         "Application Workspace",
         ["Onboarding Portal", "Developer Console"],
