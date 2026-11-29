@@ -6423,7 +6423,6 @@ def _render_home() -> None:
             }})();</script><!-- nonce={_scroll_nonce} -->""",
             height=1,
             width=0,
-            key=f"nv_scroll_top_{_scroll_nonce}",
         )
     _box_cols = st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
