@@ -6391,7 +6391,7 @@ def _render_home() -> None:
             """
         )
 
-    st.markdown("<style>" + "".join(_box_css_parts) + "</style>", unsafe_allow_html=True)
+    st.markdown("<style>" + "".join(_box_css_parts) + "@keyframes nvPanelFadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}.nv-panel-fade{animation:nvPanelFadeIn 0.28s ease-out;}" + "</style>", unsafe_allow_html=True)
 
     st.markdown("<div id=\"nv-top-anchor\"></div>", unsafe_allow_html=True)
     _scroll_nonce = int(st.session_state.get("nv_scroll_top_nonce") or 0)
@@ -6528,7 +6528,7 @@ def _render_home() -> None:
         _benefit_memory_body = _sc_txt("benefit_memory_body", "Preserves submission timestamps, compliance records, and committee evaluation history in a single audit trail that supports oversight reviews and vendor debriefs.")
         st.markdown(
             """
-            <div style="background: linear-gradient(135deg, #0f172a 0%, #064e3b 100%); border-left: 4px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
+            <div class="nv-panel-fade" style="background: linear-gradient(135deg, #0f172a 0%, #064e3b 100%); border-left: 4px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
                 <h3 style="color: #f8fafc; margin: 0 0 12px 0;">__BENEFITS_HEADING__</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_VOLUME_TITLE__</strong> __BENEFIT_VOLUME_BODY__
@@ -6545,7 +6545,6 @@ def _render_home() -> None:
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
                 </p>
-            </div>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_ROUTING_TITLE__</strong> __BENEFIT_ROUTING_BODY__
                 </p>
@@ -6564,6 +6563,7 @@ def _render_home() -> None:
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_MEMORY_TITLE__</strong> __BENEFIT_MEMORY_BODY__
                 </p>
+            </div>
             """
             .replace("__BENEFITS_HEADING__", _benefits_heading)
             .replace("__BENEFIT_VOLUME_TITLE__", _benefit_volume_title)
