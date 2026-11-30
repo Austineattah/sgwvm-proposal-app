@@ -6514,6 +6514,18 @@ def _render_home() -> None:
         _benefit_compliance_body = _sc_txt("benefit_compliance_body", "Automated entity checks and structured documentation help prevent duplicate submissions and compliance gaps.")
         _benefit_transparency_title = _sc_txt("benefit_transparency_title", "Elimination of Collusion, Bid-Rigging & Off-Channel Leakage:")
         _benefit_transparency_body = _sc_txt("benefit_transparency_body", "Standardized intake, timestamped submissions, and upfront published selection criteria reduce discretionary back-channeling and procurement leakage.")
+        _benefit_routing_title = _sc_txt("benefit_routing_title", "Agentic AI Departmental Routing by Subject Heading:")
+        _benefit_routing_body = _sc_txt("benefit_routing_body", "Automatically classifies and routes incoming proposals across the institution's departmental hierarchy based on subject headings-eliminating manual registry sorting, misdirected files, and administrative dispatch delays.")
+        _benefit_audit_title = _sc_txt("benefit_audit_title", "Deterministic Bid-Integrity & Commercial Schedule Auditing:")
+        _benefit_audit_body = _sc_txt("benefit_audit_body", "Flags missing or expired compliance certificates, surfaces cross-bid beneficial-ownership or director overlaps, and audits Bill of Quantities (BoQ) figures for arithmetic mismatches and unit-price outliers before committee evaluation.")
+        _benefit_isolation_title = _sc_txt("benefit_isolation_title", "Sovereign Multi-Tenant Isolation & White-Label Autonomy:")
+        _benefit_isolation_body = _sc_txt("benefit_isolation_body", "Provides each ministry, agency, legislature, university, NGO, or enterprise with a dedicated, isolated workspace, custom institutional branding, role-gated access, and 100% sovereign ownership of data, workflows, and audit trails.")
+        _benefit_overhead_title = _sc_txt("benefit_overhead_title", "Lower Administrative & Paper-Handling Overhead:")
+        _benefit_overhead_body = _sc_txt("benefit_overhead_body", "Issues automatic tracking IDs with SMS or email acknowledgments across intake channels, reducing printing, physical filing, courier follow-ups, and manual status inquiries.")
+        _benefit_global_title = _sc_txt("benefit_global_title", "Multi-Jurisdictional & Multi-Language Global Readiness:")
+        _benefit_global_body = _sc_txt("benefit_global_body", "Supports Nigerian statutory and public-procurement alignment alongside adaptable country profiles, currencies, and multi-language interfaces for cross-border agencies, donor-backed programs, and international deployments.")
+        _benefit_memory_title = _sc_txt("benefit_memory_title", "Defensible Institutional Memory & Dispute Resilience:")
+        _benefit_memory_body = _sc_txt("benefit_memory_body", "Preserves submission timestamps, compliance records, and committee evaluation history in a single audit trail that supports oversight reviews and vendor debriefs.")
         st.markdown(
             """
             <div style="background: linear-gradient(135deg, #0f172a 0%, #064e3b 100%); border-left: 4px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
@@ -6530,10 +6542,28 @@ def _render_home() -> None:
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_COMPLIANCE_TITLE__</strong> __BENEFIT_COMPLIANCE_BODY__
                 </p>
-                <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_TRANSPARENCY_TITLE__</strong> __BENEFIT_TRANSPARENCY_BODY__
                 </p>
             </div>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_ROUTING_TITLE__</strong> __BENEFIT_ROUTING_BODY__
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_AUDIT_TITLE__</strong> __BENEFIT_AUDIT_BODY__
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_ISOLATION_TITLE__</strong> __BENEFIT_ISOLATION_BODY__
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_OVERHEAD_TITLE__</strong> __BENEFIT_OVERHEAD_BODY__
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_GLOBAL_TITLE__</strong> __BENEFIT_GLOBAL_BODY__
+                </p>
+                <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">__BENEFIT_MEMORY_TITLE__</strong> __BENEFIT_MEMORY_BODY__
+                </p>
             """
             .replace("__BENEFITS_HEADING__", _benefits_heading)
             .replace("__BENEFIT_VOLUME_TITLE__", _benefit_volume_title)
@@ -6545,7 +6575,19 @@ def _render_home() -> None:
             .replace("__BENEFIT_COMPLIANCE_TITLE__", _benefit_compliance_title)
             .replace("__BENEFIT_COMPLIANCE_BODY__", _benefit_compliance_body)
             .replace("__BENEFIT_TRANSPARENCY_TITLE__", _benefit_transparency_title)
-            .replace("__BENEFIT_TRANSPARENCY_BODY__", _benefit_transparency_body),
+            .replace("__BENEFIT_TRANSPARENCY_BODY__", _benefit_transparency_body)
+            .replace("__BENEFIT_ROUTING_TITLE__", _benefit_routing_title)
+            .replace("__BENEFIT_ROUTING_BODY__", _benefit_routing_body)
+            .replace("__BENEFIT_AUDIT_TITLE__", _benefit_audit_title)
+            .replace("__BENEFIT_AUDIT_BODY__", _benefit_audit_body)
+            .replace("__BENEFIT_ISOLATION_TITLE__", _benefit_isolation_title)
+            .replace("__BENEFIT_ISOLATION_BODY__", _benefit_isolation_body)
+            .replace("__BENEFIT_OVERHEAD_TITLE__", _benefit_overhead_title)
+            .replace("__BENEFIT_OVERHEAD_BODY__", _benefit_overhead_body)
+            .replace("__BENEFIT_GLOBAL_TITLE__", _benefit_global_title)
+            .replace("__BENEFIT_GLOBAL_BODY__", _benefit_global_body)
+            .replace("__BENEFIT_MEMORY_TITLE__", _benefit_memory_title)
+            .replace("__BENEFIT_MEMORY_BODY__", _benefit_memory_body),
             unsafe_allow_html=True,
         )
         if st.button(_sc_raw("close_benefits_label", "Back / Close Institutional Benefits"), key="nv_close_box_benefits"):
