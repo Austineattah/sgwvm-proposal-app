@@ -6376,22 +6376,23 @@ def _render_home() -> None:
         _is_sel = _active_box == _b_key
         _border_style = "2px solid #fde047" if _is_sel else f"1px solid {_b_accent}"
         _shadow_style = "0 0 0 2px rgba(253, 224, 71, 0.35)" if _is_sel else "none"
-        _opacity_val = "1.0" if _is_sel else "0.52"
+        _opacity_val = "1.0" if _is_sel else "0.85"
         _box_css_parts.append(
             f"""
             .st-key-{_b_widget_key} button {{
                 background: {_b_bg} !important;
-                color: #f8fafc !important;
+                color: #ffffff !important;
                 border: {_border_style} !important;
                 border-radius: 10px !important;
                 padding: 8px 10px !important;
                 min-height: 44px !important;
                 font-weight: 900 !important;
-                font-size: 0.85rem !important;
+                font-size: 0.86rem !important; text-transform: uppercase !important;
                 box-shadow: {_shadow_style} !important;
                 opacity: {_opacity_val} !important;
                 transition: transform 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
             }}
+            .st-key-{_b_widget_key} button p, .st-key-{_b_widget_key} button span, .st-key-{_b_widget_key} button div { color: #ffffff !important; font-weight: 900 !important; text-transform: uppercase !important; }
             .st-key-{_b_widget_key} button:hover {{
                 opacity: 1.0 !important;
                 transform: translateY(-1px) !important;
@@ -6485,7 +6486,7 @@ def _render_home() -> None:
         st.markdown(
             """
             <div style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-left: 4px solid #38bdf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">__ABOUT_HEADING__</h3>
+                <h3 style="color: #ffffff; font-weight: 900 !important; text-transform: uppercase !important; margin: 0 0 12px 0;">__ABOUT_HEADING__</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     __ABOUT_BODY__
                 </p>
@@ -6542,7 +6543,7 @@ def _render_home() -> None:
         st.markdown(
             """
             <div class="nv-panel-fade" style="background: linear-gradient(135deg, #0f172a 0%, #064e3b 100%); border-left: 4px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">__BENEFITS_HEADING__</h3>
+                <h3 style="color: #ffffff; font-weight: 900 !important; text-transform: uppercase !important; margin: 0 0 12px 0;">__BENEFITS_HEADING__</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">__BENEFIT_VOLUME_TITLE__</strong> __BENEFIT_VOLUME_BODY__
                 </p>
@@ -6612,7 +6613,7 @@ def _render_home() -> None:
         st.markdown(
             f"""
             <div style="background: linear-gradient(135deg, #0f172a 0%, #451a03 100%); border-left: 4px solid #fbbf24; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{_sc_txt("guide_heading", "Guide To Onboarding Your Institution")}</h3>
+                <h3 style="color: #ffffff; font-weight: 900 !important; text-transform: uppercase !important; margin: 0 0 12px 0;">{_sc_txt("guide_heading", "GUIDE TO ONBOARDING YOUR INSTITUTION")}</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">{_sc_txt("guide_item_1_title", "1. Structured Onboarding Lay-Down & Workspace Setup:")}</strong> {_sc_txt("guide_item_1_body", "Complete the onboarding form below by selecting your country/jurisdiction profile, institutional classification (such as Ministry, Statutory Agency, Legislative Body, University, NGO, or Enterprise), governance/statutory rules, custom branding, and portal title-with draft saving and review verification before submission.")}
                 </p>
@@ -6644,7 +6645,7 @@ def _render_home() -> None:
         st.markdown(
             f"""
             <div style="background: linear-gradient(135deg, #0f172a 0%, #450a0a 100%); border-left: 4px solid #f87171; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{_sc_txt("security_heading", "Security & Anti-Spoofing Controls for Online Proposals & Bids")}</h3>
+                <h3 style="color: #ffffff; font-weight: 900 !important; text-transform: uppercase !important; margin: 0 0 12px 0;">{_sc_txt("security_heading", "CYBER SECURITY GUAGE")}</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                     <strong style="color: #fde047;">{_sc_txt("security_item_1_title", "1. Anti-Spoofing, Official Tenant Link Binding & Domain Protection:")}</strong> {_sc_raw("security_item_1_body", "Online solicited bids route through dedicated client tenant links published in newspapers and official media rather than unverified endpoints. Request/tenant context checks and strict host/origin validation guard against spoofed submissions and cross-site request forgery, while keeping your existing <code>www</code> institutional domain untouched.")}
                 </p>
