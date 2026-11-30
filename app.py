@@ -6392,7 +6392,7 @@ def _render_home() -> None:
                 opacity: {_opacity_val} !important;
                 transition: transform 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
             }}
-            .st-key-{_b_widget_key} button p, .st-key-{_b_widget_key} button span, .st-key-{_b_widget_key} button div { color: #ffffff !important; font-weight: 900 !important; text-transform: uppercase !important; }
+            .st-key-{_b_widget_key} button p, .st-key-{_b_widget_key} button span, .st-key-{_b_widget_key} button div {{ color: #ffffff !important; font-weight: 900 !important; text-transform: uppercase !important; }}
             .st-key-{_b_widget_key} button:hover {{
                 opacity: 1.0 !important;
                 transform: translateY(-1px) !important;
