@@ -6355,8 +6355,8 @@ def _render_home() -> None:
         st.session_state["nv_active_box"] = None
 
     _nv_box_specs = [
-        ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "Core Purpose"), "#1d4ed8", "#38bdf8"),
-        ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "Institutional Benefits"), "#047857", "#34d399"),
+        ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "THE CORE PURPOSE OF THIS PORTAL"), "#1d4ed8", "#38bdf8"),
+        ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "POTENTIAL INSTITUTIONAL BENEFIFS"), "#047857", "#34d399"),
         ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "GUIDE TO ONBOARDING YOUR INSITUTION"), "#b45309", "#fbbf24"),
         ("security", "nv_box_security", _sc_raw("security_tab_button_label", "CYBER SECURITY GUAGE"), "#991b1b", "#f87171"),
     ]
@@ -6377,7 +6377,7 @@ def _render_home() -> None:
                 border-radius: 10px !important;
                 padding: 8px 10px !important;
                 min-height: 44px !important;
-                font-weight: 700 !important;
+                font-weight: 900 !important;
                 font-size: 0.85rem !important;
                 box-shadow: {_shadow_style} !important;
                 opacity: {_opacity_val} !important;
