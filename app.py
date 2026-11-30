@@ -8063,3 +8063,59 @@ def generate_dossier_summary(
     )
     summary = llm_complete_fn(prompt)
     return extracted_text, summary, profile
+
+
+def render_dossier_summary_panel(
+    llm_complete_fn,
+    country_scope: str | None = None,
+    ui_lang: str = "en",
+    max_words: int = 350,
+    key_prefix: str = "dossier_summary",
+) -> None:
+    import io
+    import streamlit as st
+
+    uploaded_file = st.file_uploader(
+        "Upload dossier image (PNG, JPG, JPEG, WEBP)",
+        type=["png", "jpg", "jpeg", "webp"],
+        key=f"{key_prefix}_uploader",
+    )
+    if uploaded_file is None:
+        st.session_state.pop(f"{key_prefix}_result", None)
+        return
+
+    file_bytes = uploaded_file.getvalue()
+    file_sig = (uploaded_file.name, len(file_bytes), country_scope, ui_lang, max_words)
+
+    if st.button("Extract & Summarize Dossier", key=f"{key_prefix}_run_btn"):
+        with st.spinner("Running OCR and generating executive summary..."):
+            pil_image = Image.open(io.BytesIO(file_bytes))
+            extracted_text, summary, profile = generate_dossier_summary(
+                dossier_image=pil_image,
+                country_scope=country_scope,
+                ui_lang=ui_lang,
+                llm_complete_fn=llm_complete_fn,
+                max_words=max_words,
+            )
+            st.session_state[f"{key_prefix}_result"] = {
+                "sig": file_sig,
+                "extracted_text": extracted_text,
+                "summary": summary,
+                "profile": profile,
+            }
+
+    cached = st.session_state.get(f"{key_prefix}_result")
+    if cached and cached.get("sig") == file_sig:
+        profile: LocaleProfile = cached["profile"]
+        st.caption(
+            f"Locale: {profile.country} | Language: {profile.output_language} | OCR: {profile.tesseract_lang}"
+        )
+        st.markdown("### Executive Summary")
+        st.markdown(cached["summary"])
+        with st.expander("Extracted OCR Text"):
+            st.text_area(
+                "OCR Output",
+                value=cached["extracted_text"],
+                height=180,
+                key=f"{key_prefix}_ocr_box",
+            )
