@@ -409,3 +409,78 @@ def test_mid_session_guard_revokes_session_when_tenant_inactive_or_deleted(
     assert gate_verified_key not in session_state
     assert active_gate_key not in session_state
     assert any(tenant_slug in msg for msg in errors)
+
+
+def test_directorate_routing_fallback_and_audit_delete_gate() -> None:
+    """Verify directorate fallback/sub-directorates and non-executive audit delete gating."""
+    import json
+    import logging
+    import re
+    from unittest.mock import MagicMock
+
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    source = app_path.read_text(encoding="utf-8-sig", errors="replace")
+    tree = ast.parse(source, filename=str(app_path))
+
+    nodes = [
+        node
+        for node in tree.body
+        if (
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "_DIRECTORATE_SUBJECT_RULES"
+                for target in node.targets
+            )
+        )
+        or (
+            isinstance(node, ast.FunctionDef)
+            and node.name in {
+                "_tenant_key",
+                "_recommend_proposal_directorate",
+                "_delete_tenant_audit_entry",
+            }
+        )
+    ]
+
+    session_state: dict[str, object] = {"_active_tenant_slug": "demo"}
+    fake_st = types.SimpleNamespace(session_state=session_state)
+    fake_db = MagicMock()
+    fake_db.delete_tenant_activity.return_value = True
+
+    ns: dict[str, object] = {
+        "Any": object,
+        "Mapping": dict,
+        "re": re,
+        "json": json,
+        "logging": logging,
+        "sqlite3": sqlite3,
+        "st": fake_st,
+        "_TENANT_SESSION_PREFIX": "_nv_tenant_",
+        "_tenant_access_is_authenticated": lambda role, slug: False,
+        "_tenant_audit_actor": lambda slug: "test_actor",
+        "db": fake_db,
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(app_path), "exec"), ns)
+
+    recommend = ns["_recommend_proposal_directorate"]
+    delete_entry = ns["_delete_tenant_audit_entry"]
+    tenant_key = ns["_tenant_key"]
+
+    dept, basis = recommend("Annual Townhall Agenda", {"tenant_slug": "demo"})
+    assert dept == "General Administration / Manual Review"
+    assert "manual review" in basis.lower()
+
+    dept_sub, _ = recommend(
+        "Cybersecurity Network Audit",
+        {
+            "tenant_slug": "demo",
+            "sub_directorates_json": json.dumps([{"name": "Cybersecurity Operations Unit"}]),
+        },
+    )
+    assert dept_sub == "Cybersecurity Operations Unit"
+
+    delete_entry("demo", 42)
+    fake_db.delete_tenant_activity.assert_not_called()
+    assert "Executive tenant access is required" in str(
+        session_state[tenant_key("demo", "audit", "error")]
+    )

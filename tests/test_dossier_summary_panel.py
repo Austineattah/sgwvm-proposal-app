@@ -97,9 +97,21 @@ def _load_render_panel(fake_st, fake_sector_logic, fake_generate_summary):
         "generate_dossier_summary": fake_generate_summary,
         "LocaleProfile": object,
     }
+    prev_st = sys.modules.get("streamlit")
+    prev_sector = sys.modules.get("sector_logic")
     sys.modules["streamlit"] = fake_st
     sys.modules["sector_logic"] = fake_sector_logic
-    exec(panel_src, ns)
+    try:
+        exec(panel_src, ns)
+    finally:
+        if prev_st is None:
+            sys.modules.pop("streamlit", None)
+        else:
+            sys.modules["streamlit"] = prev_st
+        if prev_sector is None:
+            sys.modules.pop("sector_logic", None)
+        else:
+            sys.modules["sector_logic"] = prev_sector
     return ns["render_dossier_summary_panel"]
 
 
@@ -172,44 +184,58 @@ def test_dossier_panel_adapter_cache_and_file_change():
 
     key_prefix = "sgwvm-demo_internal_dossier_summary_Legal_101"
 
-    render_panel(
-        llm_complete_fn=adapter,
-        country_scope="Nigeria",
-        ui_lang="en",
-        max_words=350,
-        key_prefix=key_prefix,
-    )
-    assert len(pipeline_calls) == 1
-    assert len(consultation_calls) == 1
-    assert consultation_calls[0] == (
-        "Directorate review node: Legal & Compliance",
-        "Summarize this dossier",
-        "summary",
-        "sgwvm-demo",
-    )
-    assert any("Executive Summary" in m for m in fake_st.markdowns)
+    prev_st = sys.modules.get("streamlit")
+    prev_sector = sys.modules.get("sector_logic")
+    sys.modules["streamlit"] = fake_st
+    sys.modules["sector_logic"] = fake_sector_logic
+    try:
+        render_panel(
+            llm_complete_fn=adapter,
+            country_scope="Nigeria",
+            ui_lang="en",
+            max_words=350,
+            key_prefix=key_prefix,
+        )
+        assert len(pipeline_calls) == 1
+        assert len(consultation_calls) == 1
+        assert consultation_calls[0] == (
+            "Directorate review node: Legal & Compliance",
+            "Summarize this dossier",
+            "summary",
+            "sgwvm-demo",
+        )
+        assert any("Executive Summary" in m for m in fake_st.markdowns)
 
-    click_holder["clicked"] = False
-    render_panel(
-        llm_complete_fn=adapter,
-        country_scope="Nigeria",
-        ui_lang="en",
-        max_words=350,
-        key_prefix=key_prefix,
-    )
-    assert len(pipeline_calls) == 1
-    assert any("Executive summary -> [summary:sgwvm-demo] Summarize this dossier" in m for m in fake_st.markdowns)
+        click_holder["clicked"] = False
+        render_panel(
+            llm_complete_fn=adapter,
+            country_scope="Nigeria",
+            ui_lang="en",
+            max_words=350,
+            key_prefix=key_prefix,
+        )
+        assert len(pipeline_calls) == 1
+        assert any("Executive summary -> [summary:sgwvm-demo] Summarize this dossier" in m for m in fake_st.markdowns)
 
-    uploaded_holder["file"] = FakeUploadedFile("dossier_v2.png", png_bytes + b"extra")
-    fake_st.markdowns.clear()
-    render_panel(
-        llm_complete_fn=adapter,
-        country_scope="Nigeria",
-        ui_lang="en",
-        max_words=350,
-        key_prefix=key_prefix,
-    )
-    assert not any("Executive summary ->" in m for m in fake_st.markdowns)
+        uploaded_holder["file"] = FakeUploadedFile("dossier_v2.png", png_bytes + b"extra")
+        fake_st.markdowns.clear()
+        render_panel(
+            llm_complete_fn=adapter,
+            country_scope="Nigeria",
+            ui_lang="en",
+            max_words=350,
+            key_prefix=key_prefix,
+        )
+        assert not any("Executive summary ->" in m for m in fake_st.markdowns)
+    finally:
+        if prev_st is None:
+            sys.modules.pop("streamlit", None)
+        else:
+            sys.modules["streamlit"] = prev_st
+        if prev_sector is None:
+            sys.modules.pop("sector_logic", None)
+        else:
+            sys.modules["sector_logic"] = prev_sector
 
 
 def test_nested_dossier_llm_complete_in_directorate_interface():
