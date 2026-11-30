@@ -103,6 +103,35 @@ def _load_render_panel(fake_st, fake_sector_logic, fake_generate_summary):
     return ns["render_dossier_summary_panel"]
 
 
+def _load_nested_dossier_llm_complete(directorate: str, tenant_slug: str, fake_sector_logic):
+    app_path = Path(__file__).resolve().parent.parent / "app.py"
+    app_source = app_path.read_text(encoding="utf-8")
+    tree = ast.parse(app_source)
+
+    iface_node = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name == "_render_departmental_directorate_interface"
+    )
+    adapter_node = next(
+        node
+        for node in ast.walk(iface_node)
+        if isinstance(node, ast.FunctionDef) and node.name == "_dossier_llm_complete"
+    )
+    adapter_src = ast.get_source_segment(app_source, adapter_node)
+    assert adapter_src, "Could not extract _dossier_llm_complete source via AST"
+
+    wrapper_lines = [
+        "def _enclosing(directorate, tenant_slug, sector_logic):",
+    ] + [f"    {line}" for line in adapter_src.splitlines()] + [
+        "    return _dossier_llm_complete",
+    ]
+    ns = {}
+    exec("\n".join(wrapper_lines), ns)
+    return ns["_enclosing"](directorate, tenant_slug, fake_sector_logic)
+
+
 def test_dossier_panel_adapter_cache_and_file_change():
     buf = io.BytesIO()
     Image.new("RGB", (8, 8), color="white").save(buf, format="PNG")
@@ -143,7 +172,6 @@ def test_dossier_panel_adapter_cache_and_file_change():
 
     key_prefix = "sgwvm-demo_internal_dossier_summary_Legal_101"
 
-    # 1. Click runs OCR + LLM + adapter once
     render_panel(
         llm_complete_fn=adapter,
         country_scope="Nigeria",
@@ -161,7 +189,6 @@ def test_dossier_panel_adapter_cache_and_file_change():
     )
     assert any("Executive Summary" in m for m in fake_st.markdowns)
 
-    # 2. Rerun without click reuses cached summary
     click_holder["clicked"] = False
     render_panel(
         llm_complete_fn=adapter,
@@ -173,7 +200,6 @@ def test_dossier_panel_adapter_cache_and_file_change():
     assert len(pipeline_calls) == 1
     assert any("Executive summary -> [summary:sgwvm-demo] Summarize this dossier" in m for m in fake_st.markdowns)
 
-    # 3. Switching file invalidates stale signature match
     uploaded_holder["file"] = FakeUploadedFile("dossier_v2.png", png_bytes + b"extra")
     fake_st.markdowns.clear()
     render_panel(
@@ -184,37 +210,6 @@ def test_dossier_panel_adapter_cache_and_file_change():
         key_prefix=key_prefix,
     )
     assert not any("Executive summary ->" in m for m in fake_st.markdowns)
-
-
-def _load_nested_dossier_llm_complete(directorate: str, tenant_slug: str, fake_sector_logic):
-    app_path = Path(__file__).resolve().parent.parent / "app.py"
-    app_source = app_path.read_text(encoding="utf-8")
-    tree = ast.parse(app_source)
-
-    iface_node = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_render_departmental_directorate_interface"
-    )
-    adapter_node = next(
-        node
-        for node in ast.walk(iface_node)
-        if isinstance(node, ast.FunctionDef) and node.name == "_dossier_llm_complete"
-    )
-    adapter_src = ast.get_source_segment(app_source, adapter_node)
-    assert adapter_src, "Could not extract _dossier_llm_complete source via AST"
-
-    # Bind free variables referenced by _dossier_llm_complete inside its enclosing function scope
-    wrapper_lines = [
-        "def _enclosing(directorate, tenant_slug, sector_logic):",
-    ] + [f"    {line}" for line in adapter_src.splitlines()] + [
-        "    return _dossier_llm_complete",
-    ]
-    ns = {}
-    exec("
-".join(wrapper_lines), ns)
-    return ns["_enclosing"](directorate, tenant_slug, fake_sector_logic)
 
 
 def test_nested_dossier_llm_complete_in_directorate_interface():
