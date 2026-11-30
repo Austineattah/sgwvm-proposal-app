@@ -6497,7 +6497,7 @@ def _render_home() -> None:
             .replace("__ABOUT_GOV_BODY__", _about_gov_body),
             unsafe_allow_html=True,
         )
-        if st.button(_sc_raw("close_purpose_label", "Back / Close Core Purpose"), key="nv_close_box_purpose"):
+        if st.button(_sc_raw("close_purpose_label", "CLICK TO HOME"), key="nv_close_box_purpose"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
@@ -6590,7 +6590,7 @@ def _render_home() -> None:
             .replace("__BENEFIT_MEMORY_BODY__", _benefit_memory_body),
             unsafe_allow_html=True,
         )
-        if st.button(_sc_raw("close_benefits_label", "Back / Close Institutional Benefits"), key="nv_close_box_benefits"):
+        if st.button(_sc_raw("close_benefits_label", "CLICK TO HOME"), key="nv_close_box_benefits"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
@@ -6622,7 +6622,7 @@ def _render_home() -> None:
             """,
             unsafe_allow_html=True,
         )
-        if st.button(_sc_raw("close_guide_label", "Back / Close Onboarding Guide"), key="nv_close_box_guide"):
+        if st.button(_sc_raw("close_guide_label", "CLICK TO HOME"), key="nv_close_box_guide"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
@@ -6651,7 +6651,7 @@ def _render_home() -> None:
             """,
             unsafe_allow_html=True,
         )
-        if st.button(_sc_raw("close_security_label", "Back / Close Security & Anti-Spoofing"), key="nv_close_box_security"):
+        if st.button(_sc_raw("close_security_label", "CLICK TO HOME"), key="nv_close_box_security"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
