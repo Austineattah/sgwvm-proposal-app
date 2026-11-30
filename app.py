@@ -6451,6 +6451,10 @@ def _render_home() -> None:
             height=1,
             width=0,
         )
+    st.markdown(
+        '<div class="nv-panel-fade" style="margin: clamp(14px, 2vw, 24px) auto clamp(10px, 1.4vw, 16px) auto; padding: 6px 12px; text-align: center; font-weight: 900; font-size: clamp(0.82rem, 1.15vw, 0.98rem); letter-spacing: 0.08em; text-transform: uppercase; color: #22c55e;">CLICK THROUGH EACH OF THE 4 TABS AND GET THE SCOPE BEFORE PROCEEDING.</div>',
+        unsafe_allow_html=True,
+    )
     _box_cols = st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
         with _box_cols[_idx]:
