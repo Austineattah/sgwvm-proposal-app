@@ -6747,6 +6747,7 @@ def _render_home() -> None:
             if _draft_seed.get("sub_package") in _tier_options
             else 0
         )
+        st.markdown('<div class="nv-panel-fade" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border: 1px solid rgba(251, 191, 36, 0.45); border-left: 5px solid #fbbf24; border-radius: 12px; padding: 16px 20px; margin: 14px 0 18px 0; text-align: center; font-weight: 800; font-size: 1.25rem; letter-spacing: 0.08em; color: #fde047;">👉 ONBOARDING STEPS 👇</div>', unsafe_allow_html=True)
         _step1_title = _otxt("onboarding_step1_heading", "Step 1: Organizational Classification & Domain Setup")
         _entity_cat_label = _otxt("entity_category_label", "Select Organization / Entity Category*")
         _org_name_label = _otxt("org_name_label", "Organizational Entity Name*")
