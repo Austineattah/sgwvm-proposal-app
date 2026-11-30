@@ -6747,7 +6747,8 @@ def _render_home() -> None:
             if _draft_seed.get("sub_package") in _tier_options
             else 0
         )
-        st.markdown('<div class="nv-panel-fade" style="background: #000000; border: 1px solid rgba(251, 191, 36, 0.45); border-left: 5px solid #fbbf24; border-radius: 10px; padding: 14px 20px; margin: 20px 0 22px 0; text-align: center; font-weight: 800; font-size: 1.02rem; line-height: 1.45; letter-spacing: 0.1em; color: #fde047;"><span style="margin-right: 12px;">👉</span>ONBOARDING PROCESS<span style="margin-left: 12px;">👇</span></div>', unsafe_allow_html=True)
+        _onboarding_process_label = html.escape(_otxt("onboarding_process_banner_label", "ONBOARDING PROCESS"))
+        st.markdown(f'<div class="nv-panel-fade" style="background: #000000; border: 1px solid rgba(251, 191, 36, 0.45); border-left: 5px solid #fbbf24; border-radius: 10px; padding: 14px 20px; margin: 20px 0 22px 0; text-align: center; font-weight: 800; font-size: 1.02rem; line-height: 1.45; letter-spacing: 0.1em; color: #fde047;"><span style="margin-right: 12px;">👉</span>{_onboarding_process_label}<span style="margin-left: 12px;">👇</span></div>', unsafe_allow_html=True)
         _step1_title = _otxt("onboarding_step1_heading", "Step 1: Organizational Classification & Domain Setup")
         _entity_cat_label = _otxt("entity_category_label", "Select Organization / Entity Category*")
         _org_name_label = _otxt("org_name_label", "Organizational Entity Name*")
