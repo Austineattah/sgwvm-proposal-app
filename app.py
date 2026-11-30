@@ -2054,6 +2054,33 @@ def _render_departmental_directorate_interface(
     else:
         st.info("Run the screening action to create the compliance matrix.")
 
+    import sector_logic
+
+    def _dossier_llm_complete(prompt: str) -> str:
+        return sector_logic.generate_executive_ai_consultation(
+            f"Directorate review node: {directorate}",
+            prompt,
+            "summary",
+            tenant_id=tenant_slug,
+        )
+
+    render_dossier_summary_panel(
+        llm_complete_fn=_dossier_llm_complete,
+        country_scope=st.session_state.get(
+            _tenant_key(tenant_slug, "internal", "dossier_country")
+        ),
+        ui_lang=st.session_state.get(
+            _tenant_key(tenant_slug, "internal", "dossier_lang"),
+            "en",
+        ),
+        max_words=350,
+        key_prefix=_tenant_key(
+            tenant_slug,
+            "internal",
+            f"dossier_summary_{directorate}_{selected_id}",
+        ),
+    )
+
     st.markdown("#### Departmental appraisal & sign-off")
     notes_key = _tenant_key(tenant_slug, "internal", f"appraisal_notes_{selected_id}")
     summary_key = _tenant_key(
