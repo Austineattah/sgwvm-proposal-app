@@ -6357,8 +6357,8 @@ def _render_home() -> None:
     _nv_box_specs = [
         ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "Core Purpose"), "#1d4ed8", "#38bdf8"),
         ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "Institutional Benefits"), "#047857", "#34d399"),
-        ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "Onboarding Guide"), "#b45309", "#fbbf24"),
-        ("security", "nv_box_security", _sc_raw("security_tab_button_label", "Security & Anti-Spoofing"), "#991b1b", "#f87171"),
+        ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "GUIDE TO ONBOARDING YOUR INSITUTION"), "#b45309", "#fbbf24"),
+        ("security", "nv_box_security", _sc_raw("security_tab_button_label", "CYBER SECURITY GUAGE"), "#991b1b", "#f87171"),
     ]
     _active_box = st.session_state.get("nv_active_box")
 
