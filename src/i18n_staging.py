@@ -225,3 +225,77 @@ def get_text(key: str, lang_code: Any = "en", **kwargs: Any) -> str:
         except Exception:
             return template
     return template
+
+
+# ONBOARDING_PANEL_I18N_PATCH_V1
+_ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
+    "fr": {
+        "onboarding_guide_button_label": "Guide d'Int?gration",
+        "security_tab_button_label": "S?curit? & Anti-Usurpation",
+        "close_purpose_label": "Retour / Fermer la Mission Principale",
+        "close_benefits_label": "Retour / Fermer les Avantages Institutionnels",
+        "close_guide_label": "Retour / Fermer le Guide d'Int?gration",
+        "close_security_label": "Retour / Fermer S?curit? & Anti-Usurpation",
+        "guide_heading": "Guide d'Int?gration de Votre Institution",
+        "guide_item_1_title": "1. Configuration Structur?e & Mise en Place de l'Espace :",
+        "guide_item_1_body": "Remplissez le formulaire d'int?gration ci-dessous en s?lectionnant le profil pays/juridiction, la cat?gorie institutionnelle, les r?gles de gouvernance, l'identit? visuelle et le titre du portail.",
+        "guide_item_2_title": "2. Identit? Visuelle, Logo & Non-Interf?rence avec le Domaine <code>www</code> :",
+        "guide_item_2_body": "Votre espace refl?te l'identit? de votre institution et son logo officiel sans interf?rer avec votre domaine <code>www</code> ou votre site web existant.",
+        "guide_item_3_title": "3. Configuration D?di?e de l'Administration Interne :",
+        "guide_item_3_body": "Apr?s activation, votre institution dispose d'un espace d'administration interne souverain pour les r?gles de passation, appels d'offres, comit?s et d?partements.",
+        "guide_item_4_title": "4. Routage D?partemental Automatique par IA Agentique selon l'Objet :",
+        "guide_item_4_body": "L'IA agentique analyse l'objet de chaque proposition entrante et l'achemine automatiquement vers le niveau hi?rarchique appropri?.",
+        "guide_item_5_title": "5. Liens Locataires d'Appel d'Offres vs. R?ception Hors Appel d'Offres :",
+        "guide_item_5_body": "Les offres sollicit?es passent par les liens officiels publi?s ; les agents de guichet traitent uniquement les <strong>propositions non sollicit?es</strong> avec g?n?ration d'identifiant et accus? SMS/e-mail.",
+        "guide_item_6_title": "6. Propri?t? Institutionnelle Totale & Isolation Souveraine :",
+        "guide_item_6_body": "Votre institution conserve la propri?t? souveraine ? 100 % de son espace isol?, de ses donn?es, de ses ?valuations et de ses pistes d'audit.",
+        "security_heading": "Contr?les de S?curit? & Anti-Usurpation pour Propositions et Offres en Ligne",
+        "security_item_1_title": "1. Anti-Usurpation, Liaison au Lien Officiel & Protection du Domaine :",
+        "security_item_1_body": "Les offres en ligne utilisent les liens officiels d?di?s avec validation de contexte et d'origine tout en pr?servant votre domaine <code>www</code>.",
+        "security_item_2_title": "2. D?fenses Contre la Force Brute, le Bourrage d'Identifiants & les Bots :",
+        "security_item_2_body": "La limitation de d?bit, le verrouillage progressif et la v?rification de session prot?gent les points d'entr?e contre les attaques automatis?es.",
+        "security_item_3_title": "3. Int?grit? des Offres, R?sistance ? la Relecture & Audit des Bordereaux :",
+        "security_item_3_body": "Les identifiants uniques, horodatages et contr?les d?terministes prot?gent les soumissions et bordereaux contre toute alt?ration.",
+        "security_item_4_title": "4. Assainissement des Entr?es, Validation des Fichiers & Pr?vention des Injections :",
+        "security_item_4_body": "L'?chappement, la validation de sch?ma et le contr?le des fichiers pr?viennent le XSS, les charges malform?es et les injections.",
+        "security_item_5_title": "5. Isolation Z?ro-Confiance Multi-Locataires & S?paration des R?les :",
+        "security_item_5_body": "L'isolation multi-locataires et le moindre privil?ge s?parent l'administration interne, la r?ception, le routage IA et l'?valuation.",
+    },
+    "de": {
+        "onboarding_guide_button_label": "Onboarding-Leitfaden",
+        "security_tab_button_label": "Sicherheit & Anti-Spoofing",
+        "close_purpose_label": "Zur?ck / Kernzweck schlie?en",
+        "close_benefits_label": "Zur?ck / Institutionelle Vorteile schlie?en",
+        "close_guide_label": "Zur?ck / Onboarding-Leitfaden schlie?en",
+        "close_security_label": "Zur?ck / Sicherheit & Anti-Spoofing schlie?en",
+        "guide_heading": "Leitfaden zum Onboarding Ihrer Institution",
+        "guide_item_1_title": "1. Strukturierter Onboarding-Aufbau & Arbeitsbereich-Einrichtung:",
+        "guide_item_1_body": "Vervollst?ndigen Sie das Onboarding-Formular mit L?nder-/Rechtsraumprofil, Organisationskategorie, Governance-Regeln, Branding und Portaltitel.",
+        "guide_item_2_title": "2. Institutionelles Branding, Logo & Keine Beeintr?chtigung der <code>www</code>-Domain:",
+        "guide_item_2_body": "Ihr Arbeitsbereich zeigt die Identit?t und das Logo Ihrer Institution, ohne Ihre bestehende <code>www</code>-Domain oder Website zu beeintr?chtigen.",
+        "guide_item_3_title": "3. Dedizierte Interne Admin-Einrichtung:",
+        "guide_item_3_body": "Nach der Aktivierung steht eine souver?ne interne Admin-Steuerzentrale f?r Vergaberegeln, Ausschreibungen, Komitees und Abteilungen bereit.",
+        "guide_item_4_title": "4. Automatisches Abteilungsrouting per Agentischer KI nach Betreffzeile:",
+        "guide_item_4_body": "Die agentische KI erfasst die Betreffzeile eingehender Angebote und leitet sie automatisch an die passende Abteilungsebene.",
+        "guide_item_5_title": "5. Offizielle Mandanten-Links vs. Unaufgeforderte Annahme am Schalter:",
+        "guide_item_5_body": "Ausschreibungen laufen ?ber offizielle Mandanten-Links ; Schalterbearbeiter erfassen <strong>unaufgeforderte Angebote</strong> mit Referenz-ID und SMS-/E-Mail-Best?tigung.",
+        "guide_item_6_title": "6. Vollst?ndiges Institutionelles Eigentum & Souver?ne Trennung:",
+        "guide_item_6_body": "Ihre Institution besitzt zu 100 % souver?n ihren isolierten Arbeitsbereich, ihre Daten, Bewertungsunterlagen und Audit-Trails.",
+        "security_heading": "Sicherheits- & Anti-Spoofing-Kontrollen f?r Online-Angebote und Gebote",
+        "security_item_1_title": "1. Anti-Spoofing, Offizielle Mandanten-Link-Bindung & Domain-Schutz:",
+        "security_item_1_body": "Online-Gebote nutzen offizielle Mandanten-Links mit Kontext- und Origin-Pr?fungen, w?hrend Ihre <code>www</code>-Domain unber?hrt bleibt.",
+        "security_item_2_title": "2. Abwehr von Brute-Force, Credential Stuffing & Automatisieren Bots:",
+        "security_item_2_body": "Ratenbegrenzung, progressive Sperren und Sitzungspr?fungen wehren automatisierte Zugriffe und ?berlastungen ab.",
+        "security_item_3_title": "3. Angebotsintegrit?t, Replay-Schutz & Leistungsverzeichnis-Pr?fung:",
+        "security_item_3_body": "Eindeutige Referenz-IDs, Zeitstempel und deterministische Pr?fungen sch?tzen Angebote und Leistungsverzeichnisse vor Manipulation.",
+        "security_item_4_title": "4. Eingabebereinigung, Upload-Validierung & Injection-Schutz:",
+        "security_item_4_body": "Maskierung, Schemapr?fung und Dateikontrolle sch?tzen vor XSS, fehlerhaften Nutzdaten und Injections.",
+        "security_item_5_title": "5. Zero-Trust-Mandantentrennung & Rollentrennung:",
+        "security_item_5_body": "Mandantentrennung und Least-Privilege trennen interne Administration, Schalterannahme, KI-Routing und Ausschussbewertung.",
+    },
+}
+
+for _lc, _entries in _ONBOARDING_PANEL_STRINGS.items():
+    TRANSLATIONS.setdefault(_lc, {})
+    for _k, _v in _entries.items():
+        TRANSLATIONS[_lc].setdefault(_k, _v)

@@ -6458,6 +6458,7 @@ def _render_home() -> None:
             if st.button(f"{_prefix}{_b_label}", key=_b_widget_key, use_container_width=True):
                 _next_box = None if st.session_state.get("nv_active_box") == _b_key else _b_key
                 st.session_state["nv_active_box"] = _next_box
+                st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
                 _active_box = _next_box
     if _active_box == "purpose":
         _about_heading = _sc_txt("about_org_heading", "The Core Essence Of NexusVault AGENTIC AI PROPOSAL & KYC INTAKE PORTAL")
@@ -6496,7 +6497,7 @@ def _render_home() -> None:
             .replace("__ABOUT_GOV_BODY__", _about_gov_body),
             unsafe_allow_html=True,
         )
-        if st.button("Back / Close Core Purpose", key="nv_close_box_purpose"):
+        if st.button(_sc_raw("close_purpose_label", "Back / Close Core Purpose"), key="nv_close_box_purpose"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
@@ -6547,68 +6548,68 @@ def _render_home() -> None:
             .replace("__BENEFIT_TRANSPARENCY_BODY__", _benefit_transparency_body),
             unsafe_allow_html=True,
         )
-        if st.button("Back / Close Institutional Benefits", key="nv_close_box_benefits"):
+        if st.button(_sc_raw("close_benefits_label", "Back / Close Institutional Benefits"), key="nv_close_box_benefits"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
 
     elif _active_box == "guide":
         st.markdown(
-            """
+            f"""
             <div style="background: linear-gradient(135deg, #0f172a 0%, #451a03 100%); border-left: 4px solid #fbbf24; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Guide To Onboarding Your Institution</h3>
+                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{_sc_txt("guide_heading", "Guide To Onboarding Your Institution")}</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">1. Structured Onboarding Lay-Down &amp; Workspace Setup:</strong> Complete the onboarding form below by selecting your country/jurisdiction profile, institutional classification (such as Ministry, Statutory Agency, Legislative Body, University, NGO, or Enterprise), governance/statutory rules, custom branding, and portal title-with draft saving and review verification before submission.
+                    <strong style="color: #fde047;">{_sc_txt("guide_item_1_title", "1. Structured Onboarding Lay-Down & Workspace Setup:")}</strong> {_sc_txt("guide_item_1_body", "Complete the onboarding form below by selecting your country/jurisdiction profile, institutional classification (such as Ministry, Statutory Agency, Legislative Body, University, NGO, or Enterprise), governance/statutory rules, custom branding, and portal title-with draft saving and review verification before submission.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">2. Institutional Branding, Logo &amp; Non-Interference with <code>www</code> Domain:</strong> Your workspace reflects your institution's identity including its official logo. This portal does not and will not in any way interfere with your <code>www</code> institutional domain, website hosting, or existing web presence-it is not a general website, but a specially built platform engineered specifically to handle and streamline proposal intake, KYC verification, and evaluation workflows.
+                    <strong style="color: #fde047;">{_sc_raw("guide_item_2_title", "2. Institutional Branding, Logo &amp; Non-Interference with <code>www</code> Domain:")}</strong> {_sc_raw("guide_item_2_body", "Your workspace reflects your institution's identity including its official logo. This portal does not and will not in any way interfere with your <code>www</code> institutional domain, website hosting, or existing web presence-it is not a general website, but a specially built platform engineered specifically to handle and streamline proposal intake, KYC verification, and evaluation workflows.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">3. Dedicated Internal Admin Setup:</strong> Once activated, your institution receives a sovereign Internal Admin command center to configure procurement rules, publish solicited tenders, define evaluation committees, assign departmental structures, and oversee governance policies.
+                    <strong style="color: #fde047;">{_sc_txt("guide_item_3_title", "3. Dedicated Internal Admin Setup:")}</strong> {_sc_txt("guide_item_3_body", "Once activated, your institution receives a sovereign Internal Admin command center to configure procurement rules, publish solicited tenders, define evaluation committees, assign departmental structures, and oversee governance policies.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">4. Agentic AI Automatic Departmental Routing by Subject Heading:</strong> Rather than relying on manual desk dispatch, the portal's Agentic AI automatically reads each incoming proposal's subject heading and routes it straight to the matching level across your institution's departmental hierarchy for structured review.
+                    <strong style="color: #fde047;">{_sc_txt("guide_item_4_title", "4. Agentic AI Automatic Departmental Routing by Subject Heading:")}</strong> {_sc_txt("guide_item_4_body", "Rather than relying on manual desk dispatch, the portal's Agentic AI automatically reads each incoming proposal's subject heading and routes it straight to the matching level across your institution's departmental hierarchy for structured review.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">5. Solicited Tenant Links vs. Desk Operator Unsolicited Intake:</strong> Desk Operators have nothing to do with solicited vendors-solicited bidders must route exclusively through the client's official tenant links published in newspapers or other media platforms. Desk Officers only receive <strong>unsolicited proposals</strong> (digitizing them via scanner, phone/mobile capture, or walk-in intake). When a Desk Officer clicks <strong>Submit</strong>, the system automatically generates a tracking reference ID number, sends an automatic SMS and email acknowledgment to the vendor, and cross-references that tracking ID to the stored proposal file-without manual routing authority, policy-edit rights, or evaluation/scoring access.
+                    <strong style="color: #fde047;">{_sc_txt("guide_item_5_title", "5. Solicited Tenant Links vs. Desk Operator Unsolicited Intake:")}</strong> {_sc_raw("guide_item_5_body", "Desk Operators have nothing to do with solicited vendors-solicited bidders must route exclusively through the client's official tenant links published in newspapers or other media platforms. Desk Officers only receive <strong>unsolicited proposals</strong> (digitizing them via scanner, phone/mobile capture, or walk-in intake). When a Desk Officer clicks <strong>Submit</strong>, the system automatically generates a tracking reference ID number, sends an automatic SMS and email acknowledgment to the vendor, and cross-references that tracking ID to the stored proposal file-without manual routing authority, policy-edit rights, or evaluation/scoring access.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">6. Absolute Institutional Ownership &amp; Sovereign Isolation:</strong> Upon activation, your institution holds 100% sovereign ownership of its isolated tenant workspace, branding, vendor registry, evaluation records, award justifications, and immutable audit trails-completely separated from other tenants.
+                    <strong style="color: #fde047;">{_sc_txt("guide_item_6_title", "6. Absolute Institutional Ownership & Sovereign Isolation:")}</strong> {_sc_txt("guide_item_6_body", "Upon activation, your institution holds 100% sovereign ownership of its isolated tenant workspace, branding, vendor registry, evaluation records, award justifications, and immutable audit trails-completely separated from other tenants.")}
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Back / Close Onboarding Guide", key="nv_close_box_guide"):
+        if st.button(_sc_raw("close_guide_label", "Back / Close Onboarding Guide"), key="nv_close_box_guide"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
 
     elif _active_box == "security":
         st.markdown(
-            """
+            f"""
             <div style="background: linear-gradient(135deg, #0f172a 0%, #450a0a 100%); border-left: 4px solid #f87171; border-radius: 12px; padding: 24px; color: #f8fafc; margin: 12px 0 20px 0;">
-                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Security &amp; Anti-Spoofing Controls for Online Proposals &amp; Bids</h3>
+                <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{_sc_txt("security_heading", "Security & Anti-Spoofing Controls for Online Proposals & Bids")}</h3>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">1. Anti-Spoofing, Official Tenant Link Binding &amp; Domain Protection:</strong> Online solicited bids route through dedicated client tenant links published in newspapers and official media rather than unverified endpoints. Request/tenant context checks and strict host/origin validation guard against spoofed submissions and cross-site request forgery, while keeping your existing <code>www</code> institutional domain untouched.
+                    <strong style="color: #fde047;">{_sc_txt("security_item_1_title", "1. Anti-Spoofing, Official Tenant Link Binding & Domain Protection:")}</strong> {_sc_raw("security_item_1_body", "Online solicited bids route through dedicated client tenant links published in newspapers and official media rather than unverified endpoints. Request/tenant context checks and strict host/origin validation guard against spoofed submissions and cross-site request forgery, while keeping your existing <code>www</code> institutional domain untouched.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">2. Brute-Force, Credential Stuffing &amp; Automated Bot Defenses:</strong> Rate limiting, request throttling, progressive backoff/lockout controls, and session/state checks neutralize automated brute-force guessing, credential stuffing, and scripted flood attempts against intake or verification endpoints.
+                    <strong style="color: #fde047;">{_sc_txt("security_item_2_title", "2. Brute-Force, Credential Stuffing & Automated Bot Defenses:")}</strong> {_sc_txt("security_item_2_body", "Rate limiting, request throttling, progressive backoff/lockout controls, and session/state checks neutralize automated brute-force guessing, credential stuffing, and scripted flood attempts against intake or verification endpoints.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">3. Bid Integrity, Replay Resistance &amp; Commercial Schedule Audits:</strong> Unique tracking reference IDs, timestamped intake logs, and deterministic integrity checks-flagging missing/expired statutory records, cross-bid beneficial-ownership/director overlaps, and BoQ arithmetic or unit-price outliers-protect submitted bids against silent tampering or post-hoc alteration.
+                    <strong style="color: #fde047;">{_sc_txt("security_item_3_title", "3. Bid Integrity, Replay Resistance & Commercial Schedule Audits:")}</strong> {_sc_txt("security_item_3_body", "Unique tracking reference IDs, timestamped intake logs, and deterministic integrity checks-flagging missing/expired statutory records, cross-bid beneficial-ownership/director overlaps, and BoQ arithmetic or unit-price outliers-protect submitted bids against silent tampering or post-hoc alteration.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">4. Input Sanitization, Upload Validation &amp; Injection Hardening:</strong> HTML/script escaping, field/schema checks, and controlled file handling defend against cross-site scripting (XSS), malformed payloads, and injection tactics across proposal titles, vendor metadata, and schedules.
+                    <strong style="color: #fde047;">{_sc_txt("security_item_4_title", "4. Input Sanitization, Upload Validation & Injection Hardening:")}</strong> {_sc_txt("security_item_4_body", "HTML/script escaping, field/schema checks, and controlled file handling defend against cross-site scripting (XSS), malformed payloads, and injection tactics across proposal titles, vendor metadata, and schedules.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">5. Zero-Trust Tenant Isolation &amp; Role Separation:</strong> Strict multi-tenant isolation separates institutional workspaces, while least-privilege boundaries separate Internal Admin governance, Desk Officer unsolicited physical/scanned intake, Agentic AI subject-heading routing, and Evaluation Committee scoring-preventing unauthorized access or single-point manipulation.
+                    <strong style="color: #fde047;">{_sc_txt("security_item_5_title", "5. Zero-Trust Tenant Isolation & Role Separation:")}</strong> {_sc_txt("security_item_5_body", "Strict multi-tenant isolation separates institutional workspaces, while least-privilege boundaries separate Internal Admin governance, Desk Officer unsolicited physical/scanned intake, Agentic AI subject-heading routing, and Evaluation Committee scoring-preventing unauthorized access or single-point manipulation.")}
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Back / Close Security & Anti-Spoofing", key="nv_close_box_security"):
+        if st.button(_sc_raw("close_security_label", "Back / Close Security & Anti-Spoofing"), key="nv_close_box_security"):
             st.session_state["nv_active_box"] = None
             st.session_state["nv_scroll_top_nonce"] = int(st.session_state.get("nv_scroll_top_nonce") or 0) + 1
             st.rerun()
