@@ -6349,7 +6349,16 @@ def _render_home() -> None:
         from src.i18n_staging import get_text as _sc_get_text
     except Exception:
         _sc_get_text = globals().get("get_text") if callable(globals().get("get_text")) else None
-    _sc_txt = lambda k, fb: html.escape(str(_sc_get_text(k, _sc_lang))) if callable(_sc_get_text) else html.escape(fb)
+    def _sc_txt(k: str, fb: str) -> str:
+        if callable(_sc_get_text):
+            try:
+                from src.i18n_staging import TRANSLATIONS as _nv_tr, normalize_language_code as _nv_norm_lang
+                _nl = _nv_norm_lang(_sc_lang)
+                if k in _nv_tr.get(_nl, {}):
+                    return html.escape(str(_sc_get_text(k, _nl)))
+            except Exception:
+                pass
+        return html.escape(fb)
     _sc_raw = lambda k, fb: str(_sc_get_text(k, _sc_lang)) if callable(_sc_get_text) else fb
     if "nv_active_box" not in st.session_state:
         st.session_state["nv_active_box"] = None
@@ -6452,7 +6461,7 @@ def _render_home() -> None:
             width=0,
         )
     st.markdown(
-        '<div class="nv-panel-fade" style="margin: clamp(14px, 2vw, 24px) auto clamp(10px, 1.4vw, 16px) auto; padding: 6px 12px; text-align: center; font-weight: 900; font-size: clamp(0.82rem, 1.15vw, 0.98rem); letter-spacing: 0.08em; text-transform: uppercase; color: #22c55e;">CLICK THROUGH EACH OF THE 4 TABS AND GET THE SCOPE BEFORE PROCEEDING.</div>',
+        '<div class="nv-panel-fade" style="margin: clamp(14px, 2vw, 24px) auto clamp(10px, 1.4vw, 16px) auto; padding: 6px 12px; text-align: center; font-weight: 900; font-size: clamp(0.82rem, 1.15vw, 0.98rem); letter-spacing: 0.08em; text-transform: uppercase; color: #22c55e;">' + _sc_txt("onboarding_tabs_scope_prompt", "CLICK THROUGH EACH OF THE 4 TABS AND GET THE SCOPE BEFORE PROCEEDING.") + '</div>',
         unsafe_allow_html=True,
     )
     _box_cols = st.columns(4, gap="small")
