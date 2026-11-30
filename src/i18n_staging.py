@@ -258,13 +258,13 @@ def get_text(key: str, lang_code: Any = "en", **kwargs: Any) -> str:
 # ONBOARDING_PANEL_I18N_PATCH_V1
 _ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
     "en": {
-        "onboarding_guide_button_label": "GUIDE TO ONBOARDING YOUR INSITUTION",
+        "onboarding_guide_button_label": "GUIDE TO ONBOARDING YOUR INSTITUTIONS",
         "security_tab_button_label": "CYBER SECURITY GUAGE",
-        "close_purpose_label": "CLICK TO HOME",
+        "onboarding_process_banner_label": "ONBOARDING PROCESS",
         "close_benefits_label": "CLICK TO HOME",
         "close_guide_label": "CLICK TO HOME",
         "close_security_label": "CLICK TO HOME",
-        "guide_heading": "Guide To Onboarding Your Insitution",
+        "guide_heading": "Guide To Onboarding Your Institutions",
         "guide_item_1_title": "1. Structured Onboarding Lay-Down & Workspace Setup:",
         "guide_item_1_body": "Complete the onboarding form by selecting your country or jurisdiction profile, institutional classification, governance and statutory rules, custom branding, and portal title with draft saving and review before submission.",
         "guide_item_2_title": "2. Institutional Branding, Logo & Non-Interference with www Domain:",
@@ -290,8 +290,9 @@ _ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
         "security_item_5_body": "Tenant isolation and least-privilege role boundaries separate internal administration, intake, routing, and evaluation.",
     },
     "fr": {
-        "onboarding_guide_button_label": "GUIDE TO ONBOARDING YOUR INSITUTION",
-        "security_tab_button_label": "CYBER SECURITY GUAGE",
+        "onboarding_guide_button_label": "GUIDE D'INT\u00c9GRATION DE VOS INSTITUTIONS",
+        "security_tab_button_label": "JAUGE DE CYBERS\u00c9CURIT\u00c9",
+        "onboarding_process_banner_label": "PROCESSUS D'INT\u00c9GRATION",
         "close_purpose_label": "CLICK TO HOME",
         "close_benefits_label": "CLICK TO HOME",
         "close_guide_label": "CLICK TO HOME",
@@ -322,8 +323,9 @@ _ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
         "security_item_5_body": "L\x27isolation multi-locataires et le moindre privil\u00e8ge s\u00e9parent l\x27administration interne, la r\u00e9ception, le routage IA et l\x27\u00e9valuation.",
     },
     "de": {
-        "onboarding_guide_button_label": "GUIDE TO ONBOARDING YOUR INSITUTION",
-        "security_tab_button_label": "CYBER SECURITY GUAGE",
+        "onboarding_guide_button_label": "LEITFADEN ZUM ONBOARDING IHRER INSTITUTIONEN",
+        "security_tab_button_label": "CYBER-SICHERHEITS-ANZEIGE",
+        "onboarding_process_banner_label": "ONBOARDING-PROZESS",
         "close_purpose_label": "CLICK TO HOME",
         "close_benefits_label": "CLICK TO HOME",
         "close_guide_label": "CLICK TO HOME",
@@ -358,4 +360,4 @@ _ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
 for _lc, _entries in _ONBOARDING_PANEL_STRINGS.items():
     TRANSLATIONS.setdefault(_lc, {})
     for _k, _v in _entries.items():
-        TRANSLATIONS[_lc].setdefault(_k, _v)
+        TRANSLATIONS[_lc][_k] = _v
