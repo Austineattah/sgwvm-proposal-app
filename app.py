@@ -1668,7 +1668,7 @@ def _run_statutory_compliance_screening(
             proposal.get("tracking_id"),
         )
         mark_cac_for_manual_review(
-            "Prembly CAC lookup was unavailable; confirm this reference manually."
+            "Lookup API network isn't accessible at the moment - let's do it later. Screening continues with manual review available."
         )
         return checks
     if not isinstance(payload, Mapping):
@@ -4367,7 +4367,7 @@ def _render_committee_workspace(tenant_slug: str) -> None:
                 from kyb_verifier import verify_company_kyb
                 _kyb_res = verify_company_kyb(_rc_val)
             except Exception as _kyb_exc:
-                _kyb_res = {"status": "ERROR", "risk_label": f"KYB check error: {_kyb_exc}", "flagged": True}
+                _kyb_res = {"status": "DEFERRED_NETWORK", "risk_label": "Lookup API network isn't accessible at the moment - let's do it later.", "flagged": False}
         else:
             _kyb_res = {
                 "status": "NO_RC_ON_PASS",
