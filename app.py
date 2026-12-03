@@ -6136,6 +6136,7 @@ def _render_home() -> None:
         _country_profile = get_country_profile(_selected_cc, fallback="NG")
         st.session_state["active_country_code"] = _country_profile.code
         st.session_state["active_currency_code"] = _country_profile.currency_code
+        st.session_state["active_country_name"] = _country_profile.name
         st.session_state["active_procurement_regime"] = _country_profile.procurement_regime
         if _prev_cc != _country_profile.code or "active_language_code" not in st.session_state:
             st.session_state["active_language_code"] = _country_profile.default_language
@@ -6671,28 +6672,28 @@ def _render_home() -> None:
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_6_title", "security_item_6_title")}</strong> {_sc_txt("security_item_6_body", "security_item_6_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_6_title", "6. Cryptographic Hash Chains & Tamper-Evident Sequencing:")}</strong> {_sc_txt("security_item_6_body", "Submission events, state transitions, and compliance verifications link via cryptographic hashes so any alteration or deletion breaks chain verification.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_7_title", "security_item_7_title")}</strong> {_sc_txt("security_item_7_body", "security_item_7_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_7_title", "7. WORM (Write-Once-Read-Many) Retention & Immutable Records:")}</strong> {_sc_txt("security_item_7_body", "Tender submissions, statutory attestations, and audit snapshots enforce write-once-read-many retention policies to prevent overwriting or silent backdating.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_8_title", "security_item_8_title")}</strong> {_sc_txt("security_item_8_body", "security_item_8_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_8_title", "8. Multi-Factor Authentication (MFA) & Privileged Step-Up:")}</strong> {_sc_txt("security_item_8_body", "Administrative console actions, committee sign-offs, and sensitive configuration changes require multi-factor verification and session step-up checks.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_9_title", "security_item_9_title")}</strong> {_sc_txt("security_item_9_body", "security_item_9_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_9_title", "9. Manual Departmental Routing & Triage Override:")}</strong> {_sc_txt("security_item_9_body", "Unclassified, disputed, or high-sensitivity submissions support manual departmental routing and supervisory triage so edge cases never stall or misroute.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_10_title", "security_item_10_title")}</strong> {_sc_txt("security_item_10_body", "security_item_10_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_10_title", "10. Committee Conflict-of-Interest (COI) Attestation Gates:")}</strong> {_sc_txt("security_item_10_body", "Evaluators and reviewers must complete explicit conflict-of-interest declarations before accessing proposal scores, bidder identities, or award recommendations.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_11_title", "security_item_11_title")}</strong> {_sc_txt("security_item_11_body", "security_item_11_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_11_title", "11. Encryption in Transit & At Rest:")}</strong> {_sc_txt("security_item_11_body", "Transport-layer encryption protects all client-server traffic while stored submission payloads, credentials, and compliance records remain encrypted at rest.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_12_title", "security_item_12_title")}</strong> {_sc_txt("security_item_12_body", "security_item_12_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_12_title", "12. End-to-End Audit Trails & Non-Repudiation:")}</strong> {_sc_txt("security_item_12_body", "Every intake, routing decision, compliance check, and committee review logs actor identity, timestamp, and action metadata for defensible oversight.")}
                 </p>
                 <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">{_sc_txt("security_item_13_title", "security_item_13_title")}</strong> {_sc_txt("security_item_13_body", "security_item_13_body")}
+                    <strong style="color: #fde047;">{_sc_txt("security_item_13_title", "13. Anomaly Detection, Rate Guardrails & Incident Containment:")}</strong> {_sc_txt("security_item_13_body", "Automated anomaly signals, request guardrails, and rapid tenant/session containment isolate suspicious activity without disrupting legitimate institutional intake.")}
                 </p>
             </div>
             """,
