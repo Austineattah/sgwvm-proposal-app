@@ -6109,7 +6109,8 @@ def _render_home() -> None:
     if not _logo_path.is_file():
         _logo_path = Path.home() / "Desktop" / "MY LOGO.JPG"
     try:
-        from src.international_staging import COUNTRY_PROFILES, get_country_profile, normalize_country_code
+        from src.international_staging import AU_AFRICA_FALLBACK_SPECS, COUNTRY_PROFILES, get_country_profile, normalize_country_code
+        from src.locale_profile import get_regulatory_context as _get_reg_ctx
         _query_country = ""
         try:
             _qp = getattr(st, "query_params", None)
@@ -6117,15 +6118,17 @@ def _render_home() -> None:
                 _query_country = str(_qp.get("country") or "")
         except Exception:
             _query_country = ""
+        _country_codes = sorted(set(COUNTRY_PROFILES.keys()) | set(AU_AFRICA_FALLBACK_SPECS.keys()))
         _default_cc = normalize_country_code(st.session_state.get("active_country_code") or _query_country or "NG", fallback="NG")
-        _country_codes = list(COUNTRY_PROFILES.keys())
+        if _default_cc not in _country_codes:
+            _default_cc = "NG" if "NG" in _country_codes else _country_codes[0]
         _col_spacer, _col_country = st.columns([3.3, 1.45])
         with _col_country:
             _selected_cc = st.selectbox(
                 "Country Reference",
                 options=_country_codes,
                 index=_country_codes.index(_default_cc),
-                format_func=lambda code: f"{COUNTRY_PROFILES[code].name} ({code} | {COUNTRY_PROFILES[code].currency_code})",
+                format_func=lambda code: f"{get_country_profile(code, fallback='NG').name} ({code} | {get_country_profile(code, fallback='NG').currency_code})",
                 key="nv_onboarding_country_select",
                 help="Select jurisdiction to pull currency, default language, statutory IDs, and procurement stage profile.",
             )
@@ -6136,7 +6139,7 @@ def _render_home() -> None:
         st.session_state["active_procurement_regime"] = _country_profile.procurement_regime
         if _prev_cc != _country_profile.code or "active_language_code" not in st.session_state:
             st.session_state["active_language_code"] = _country_profile.default_language
-            from src.locale_profile import get_regulatory_context as _get_reg_ctx
+        if _prev_cc != _country_profile.code or "active_regulatory_context" not in st.session_state:
             st.session_state["active_regulatory_context"] = _get_reg_ctx(_country_profile.code)
     except Exception:
         _country_profile = None

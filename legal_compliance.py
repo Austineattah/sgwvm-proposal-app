@@ -46,7 +46,7 @@ def _resolve_consent_locale(
 
     raw_country = country_code
     if not raw_country:
-        for key in ("selected_country_code", "onboarding_country_code", "country_code"):
+        for key in ("active_country_code", "selected_country_code", "onboarding_country_code", "country_code"):
             val = st.session_state.get(key)
             if val:
                 raw_country = str(val)
@@ -101,35 +101,53 @@ def log_legal_consent(
             )
 
 
-@st.dialog("NexusVault Privacy Notice (NDPA 2023 Compliant)", width="large")
+def _resolve_dialog_jurisdiction() -> tuple[str, str, str, str]:
+    from src.international_staging import get_country_profile
+
+    code, lang, reg_ctx = _resolve_consent_locale()
+    profile = get_country_profile(code, fallback="NG")
+    return profile.name, code, lang, reg_ctx
+
+
+@st.dialog("NexusVault Privacy Notice", width="large")
 def show_privacy_dialog() -> None:
-    st.caption(f"Ref: NV-LEG-PRIV-2026-V1 | Version {POLICY_VERSION} | {COMPANY_ADDRESS}")
+    country_name, country_code, lang_code, reg_ctx = _resolve_dialog_jurisdiction()
+    st.caption(
+        f"Ref: NV-LEG-PRIV-2026-V1 | Version {POLICY_VERSION} | "
+        f"Jurisdiction: {country_name} ({country_code}) | Lang: {lang_code.upper()}"
+    )
+    st.info(f"**Active Regulatory Context:** {reg_ctx}")
     st.markdown(
         f"""
         **1. Data Operator & Contact:** NexusVault Digital Technologies, {COMPANY_ADDRESS} (`{CONTACT_EMAIL}`).
-        Subscribing MDAs, Legislative Organs, and Enterprise Tenants act as Data Controllers for their procurement/intake records.
+        Subscribing MDAs, Legislative Organs, and Enterprise Tenants act as Data Controllers for their procurement/intake records in **{country_name} ({country_code})**.
 
-        **2. Categories of Data Processed:** Account credentials, CAC (`RC/BN`) and tax compliance references,
-        uploaded proposal dossiers, Remita/TSA Retrieval Reference Numbers (`RRR`), and immutable security audit logs.
+        **2. Categories of Data Processed:** Account credentials, statutory registration and tax compliance references,
+        uploaded proposal dossiers, payment/remittance reference numbers (`RRR` / local equivalents), and immutable security audit logs.
 
-        **3. Lawful Basis (NDPA Section 25):** Processed strictly for service execution, statutory procurement/KYB screening,
-        public-interest governance auditability, and explicit user consent.
+        **3. Lawful Basis & Governance:** Processed strictly for service execution, statutory procurement/KYB screening,
+        public-interest governance auditability, and explicit user consent under **{reg_ctx}**.
 
-        **4. Sovereign Residency & Isolation:** Architected for Nigerian Tier-III/IV sovereign hosting (Galaxy Backbone standards)
-        with cryptographic Row-Level Isolation (`nexus_sovereign.db`) and localized Agentic AI parsing.
+        **4. Sovereign Residency & Cross-Border Controls:** Configured for **{country_name} ({country_code})** sovereign alignment
+        with cryptographic Row-Level Isolation (`nexus_sovereign.db`), localized AI parsing, and cross-border safeguards under **{reg_ctx}**.
 
-        **5. Data Subject Rights:** Contact `{CONTACT_EMAIL}` for access, correction, or statutory audit inquiries.
+        **5. Data Subject Rights:** Contact `{CONTACT_EMAIL}` for access, correction, or statutory audit inquiries under **{reg_ctx}**.
         """
     )
 
 
 @st.dialog("NexusVault Enterprise & User Terms of Service", width="large")
 def show_tos_dialog() -> None:
-    st.caption(f"Ref: NV-LEG-TOS-2026-V1 | Version {POLICY_VERSION} | {COMPANY_ADDRESS}")
+    country_name, country_code, lang_code, reg_ctx = _resolve_dialog_jurisdiction()
+    st.caption(
+        f"Ref: NV-LEG-TOS-2026-V1 | Version {POLICY_VERSION} | "
+        f"Jurisdiction: {country_name} ({country_code}) | Lang: {lang_code.upper()}"
+    )
+    st.info(f"**Active Regulatory Context:** {reg_ctx}")
     st.markdown(
         f"""
         **1. Scope of Platform:** Governs access to NexusVault digital intake (`NV-TND`, `NV-PHY`, `NV-UNSOL`),
-        automated CAC/KYB pre-screening, Remita/TSA RRR verification, and Agentic AI summarization.
+        automated statutory/KYB pre-screening, payment/remittance verification, and Agentic AI summarization for **{country_name} ({country_code})**.
 
         **2. User Obligations:** Submitters warrant the authenticity of all corporate and statutory filings and must maintain
         credential confidentiality. Forged filings or attempts to bypass Row-Level Isolation are strictly prohibited.
@@ -137,10 +155,10 @@ def show_tos_dialog() -> None:
         **3. Agentic AI Decision-Support Notice:** Automated 60-second executive briefs and compliance flags (including graceful
         offline fallback logs) are administrative aids. Final evaluation and award decisions rest solely with the Tenant Institution.
 
-        **4. Fiscal Routing:** Applicable statutory or processing fees routed via Remita/TSA RRR are governed by the Tenant's
-        solicitation terms and CBN/Remita gateway rules.
+        **4. Fiscal Routing:** Applicable statutory or processing fees routed via payment/remittance rails are governed by the Tenant's
+        solicitation terms and applicable financial/gateway rules in **{country_name} ({country_code})**.
 
-        **5. Governing Law:** Governed by the laws of the Federal Republic of Nigeria (NDPA 2023, Public Procurement Act, and NITDA guidelines).
+        **5. Governing Law & Regulatory Framework:** Governed in alignment with **{reg_ctx}** and applicable statutory procurement/data-protection rules for **{country_name} ({country_code})**.
         """
     )
 
