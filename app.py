@@ -5926,7 +5926,7 @@ def _render_home() -> None:
     inject_sovereign_workspace_css()
     st.session_state["_primary_workspace"] = "Onboarding Portal"
     st.session_state["_primary_workspace_selection"] = "Onboarding Portal"
-
+    from legal_compliance import render_legal_footer
     if "custom_portal_heading" not in st.session_state:
         st.session_state["custom_portal_heading"] = "AGENTIC AI PROPOSAL & KYC INTAKE PORTAL"
 
@@ -6785,7 +6785,7 @@ def _render_home() -> None:
         _example_phone = str(getattr(_onboard_profile, "example_phone", "") or "+234 803 000 0000")
         _example_address = str(getattr(_onboard_profile, "example_address", "") or "Central Area, Abuja")
 
-        from legal_compliance import log_legal_consent, render_legal_footer, show_privacy_dialog, show_tos_dialog
+        from legal_compliance import log_legal_consent, show_privacy_dialog, show_tos_dialog
         _leg_c1, _leg_c2, _leg_c3 = st.columns([1.25, 1.35, 2.4])
         with _leg_c1:
             if st.button("Read Privacy Notice", key="nv_onboard_priv_btn", use_container_width=True):
