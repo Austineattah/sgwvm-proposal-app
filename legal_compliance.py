@@ -1,0 +1,134 @@
+import sqlite3
+from datetime import datetime, timezone
+import streamlit as st
+
+POLICY_VERSION = "v1.0-2026"
+COMPANY_ADDRESS = "No 2, Lavista Court Estate, Lokogoma, FCT, Abuja"
+CONTACT_EMAIL = "Nexusvaultdigitaltechnologies@gmail.com"
+
+
+def init_consent_audit_table(db_path: str = "nexus_sovereign.db") -> None:
+    """Create the NDPA consent audit table if it does not already exist."""
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS legal_consent_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_email TEXT NOT NULL,
+                organization_name TEXT,
+                tenant_id TEXT DEFAULT 'PUBLIC_ONBOARDING',
+                policy_version TEXT NOT NULL,
+                privacy_accepted INTEGER NOT NULL,
+                tos_accepted INTEGER NOT NULL,
+                accepted_at_utc TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(legal_consent_audit)").fetchall()}
+        for col_name, col_def in [
+            ("country_code", "TEXT DEFAULT 'NG'"),
+            ("language_code", "TEXT DEFAULT 'en'"),
+            ("regulatory_context", "TEXT DEFAULT 'Nigerian Sovereign (NDPA 2023 / NITDA / GAID)'"),
+        ]:
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE legal_consent_audit ADD COLUMN {col_name} {col_def}")
+
+
+def log_legal_consent(
+    user_email: str,
+    organization_name: str = "",
+    tenant_id: str = "PUBLIC_ONBOARDING",
+    db_path: str = "nexus_sovereign.db",
+) -> None:
+    """Record timestamped NDPA Privacy & Terms of Service acceptance."""
+    init_consent_audit_table(db_path)
+    ts_utc = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO legal_consent_audit (
+                user_email, organization_name, tenant_id,
+                policy_version, privacy_accepted, tos_accepted, accepted_at_utc
+            ) VALUES (?, ?, ?, ?, 1, 1, ?)
+            """,
+            (
+                user_email.strip().lower(),
+                organization_name.strip(),
+                tenant_id,
+                POLICY_VERSION,
+                ts_utc,
+            ),
+        )
+        conn.commit()
+
+
+@st.dialog("NexusVault Privacy Notice (NDPA 2023 Compliant)", width="large")
+def show_privacy_dialog() -> None:
+    st.caption(f"Ref: NV-LEG-PRIV-2026-V1 | Version {POLICY_VERSION} | {COMPANY_ADDRESS}")
+    st.markdown(
+        f"""
+        **1. Data Operator & Contact:** NexusVault Digital Technologies, {COMPANY_ADDRESS} (`{CONTACT_EMAIL}`).
+        Subscribing MDAs, Legislative Organs, and Enterprise Tenants act as Data Controllers for their procurement/intake records.
+
+        **2. Categories of Data Processed:** Account credentials, CAC (`RC/BN`) and tax compliance references,
+        uploaded proposal dossiers, Remita/TSA Retrieval Reference Numbers (`RRR`), and immutable security audit logs.
+
+        **3. Lawful Basis (NDPA Section 25):** Processed strictly for service execution, statutory procurement/KYB screening,
+        public-interest governance auditability, and explicit user consent.
+
+        **4. Sovereign Residency & Isolation:** Architected for Nigerian Tier-III/IV sovereign hosting (Galaxy Backbone standards)
+        with cryptographic Row-Level Isolation (`nexus_sovereign.db`) and localized Agentic AI parsing.
+
+        **5. Data Subject Rights:** Contact `{CONTACT_EMAIL}` for access, correction, or statutory audit inquiries.
+        """
+    )
+
+
+@st.dialog("NexusVault Enterprise & User Terms of Service", width="large")
+def show_tos_dialog() -> None:
+    st.caption(f"Ref: NV-LEG-TOS-2026-V1 | Version {POLICY_VERSION} | {COMPANY_ADDRESS}")
+    st.markdown(
+        f"""
+        **1. Scope of Platform:** Governs access to NexusVault digital intake (`NV-TND`, `NV-PHY`, `NV-UNSOL`),
+        automated CAC/KYB pre-screening, Remita/TSA RRR verification, and Agentic AI summarization.
+
+        **2. User Obligations:** Submitters warrant the authenticity of all corporate and statutory filings and must maintain
+        credential confidentiality. Forged filings or attempts to bypass Row-Level Isolation are strictly prohibited.
+
+        **3. Agentic AI Decision-Support Notice:** Automated 60-second executive briefs and compliance flags (including graceful
+        offline fallback logs) are administrative aids. Final evaluation and award decisions rest solely with the Tenant Institution.
+
+        **4. Fiscal Routing:** Applicable statutory or processing fees routed via Remita/TSA RRR are governed by the Tenant's
+        solicitation terms and CBN/Remita gateway rules.
+
+        **5. Governing Law:** Governed by the laws of the Federal Republic of Nigeria (NDPA 2023, Public Procurement Act, and NITDA guidelines).
+        """
+    )
+
+
+def render_onboarding_consent_gate(key_prefix: str = "onboard") -> bool:
+    """Render modal triggers + mandatory unchecked consent checkbox above Submit."""
+    col1, col2, _ = st.columns([1.25, 1.35, 2.4])
+    with col1:
+        if st.button("Read Privacy Notice", key=f"{key_prefix}_priv_btn", use_container_width=True):
+            show_privacy_dialog()
+    with col2:
+        if st.button("Read Terms of Service", key=f"{key_prefix}_tos_btn", use_container_width=True):
+            show_tos_dialog()
+
+    return st.checkbox(
+        f"I have read and agree to the NexusVault Terms of Service and NDPA Privacy Notice ({POLICY_VERSION}), "
+        "and consent to sovereign processing of my submission records.",
+        value=False,
+        key=f"{key_prefix}_consent_chk",
+    )
+
+
+def render_legal_footer() -> None:
+    """Render persistent legal & NDPA contact footer across views."""
+    st.divider()
+    st.caption(
+        f"2026 NexusVault Digital Technologies  |  {COMPANY_ADDRESS}  |  "
+        f"NDPA 2023 Compliant  |  Data Protection Desk: {CONTACT_EMAIL}"
+    )

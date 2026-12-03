@@ -302,20 +302,187 @@ COUNTRY_PROFILES: dict[str, CountryProfile] = {
         example_phone="+225 27 20 00 00 00",
         example_address="Plateau, Abidjan",
     ),
+    "SN": CountryProfile(
+        code="SN",
+        name="Senegal",
+        dial_code="+221",
+        timezone="Africa/Dakar",
+        currency_code="XOF",
+        currency_symbol="CFA ",
+        currency_name="West African CFA Franc",
+        default_language="fr",
+        supported_languages=("fr", "en"),
+        corporate_id_label="NINEA / RCCM Number",
+        tax_id_label="NINEA Fiscal ID",
+        compliance_badge="NEXUSVAULT_TECH Enterprise Engine - CDP / UEMOA Compliant",
+        procurement_regime="SN_CMP_STAGE_GATE",
+        intake_stages=("1. KYC & NINEA Vetting", "2. Technical Evaluation", "3. Financial Evaluation", "4. Award & Registry"),
+        example_org="Ministere de la Communication, des Telecommunications et du Numerique",
+        example_email="marches@entite.gouv.sn",
+        example_phone="+221 33 800 00 00",
+        example_address="Plateau, Dakar",
+    ),
+    "CM": CountryProfile(
+        code="CM",
+        name="Cameroon",
+        dial_code="+237",
+        timezone="Africa/Douala",
+        currency_code="XAF",
+        currency_symbol="FCFA ",
+        currency_name="Central African CFA Franc",
+        default_language="fr",
+        supported_languages=("fr", "en"),
+        corporate_id_label="RCCM Number",
+        tax_id_label="NIU (Numero Identifiant Unique)",
+        compliance_badge="NEXUSVAULT_TECH Enterprise Engine - CEMAC / CPPA Compliant",
+        procurement_regime="CM_ARMP_STAGE_GATE",
+        intake_stages=("1. KYC & NIU Vetting", "2. Technical Bid Review", "3. Financial Bid Review", "4. Contract Award"),
+        example_org="Ministere des Postes et Telecommunications",
+        example_email="marches@entite.gov.cm",
+        example_phone="+237 2 22 00 00 00",
+        example_address="Bastos, Yaounde",
+    ),
+    "RW": CountryProfile(
+        code="RW",
+        name="Rwanda",
+        dial_code="+250",
+        timezone="Africa/Kigali",
+        currency_code="RWF",
+        currency_symbol="FRw ",
+        currency_name="Rwandan Franc",
+        default_language="en",
+        supported_languages=("en", "fr"),
+        corporate_id_label="RDB Company Code",
+        tax_id_label="RRA TIN",
+        compliance_badge="NEXUSVAULT_TECH Enterprise Engine - Rwanda Law No. 058/2021 & RPPA",
+        procurement_regime="RW_RPPA_STAGE_GATE",
+        intake_stages=("1. KYC & RRA Clearance", "2. Technical Evaluation", "3. Financial Evaluation", "4. Award & Contract"),
+        example_org="Ministry of ICT and Innovation",
+        example_email="procurement@entity.gov.rw",
+        example_phone="+250 788 000 000",
+        example_address="Nyarugenge, Kigali",
+    ),
+    "EG": CountryProfile(
+        code="EG",
+        name="Egypt",
+        dial_code="+20",
+        timezone="Africa/Cairo",
+        currency_code="EGP",
+        currency_symbol="EGP ",
+        currency_name="Egyptian Pound",
+        default_language="ar",
+        supported_languages=("ar", "en"),
+        corporate_id_label="Commercial Registry No.",
+        tax_id_label="ETA Tax Registration No.",
+        compliance_badge="NEXUSVAULT_TECH Enterprise Engine - Egypt Law No. 151/2020 (PDPL)",
+        procurement_regime="EG_PUBLIC_TENDER_STAGE_GATE",
+        intake_stages=("1. KYC & Tax Registration", "2. Technical Bid Review", "3. Financial Bid Opening", "4. Award & Registry"),
+        example_org="Ministry of Communications and Information Technology",
+        example_email="tenders@entity.gov.eg",
+        example_phone="+20 2 0000 0000",
+        example_address="New Administrative Capital, Cairo",
+    ),
 }
+
+
+AU_ALIASES: dict[str, str] = {
+    "UK": "GB",
+    "RSA": "ZA",
+    "CIV": "CI",
+    "DRC": "CD",
+    "COD": "CD",
+    "TANZANIA": "TZ",
+}
+
+# Tuple schema: (name, dial_code, timezone, currency_code, currency_symbol, currency_name, default_language, supported_languages, bloc)
+AU_AFRICA_FALLBACK_SPECS: dict[str, tuple[str, str, str, str, str, str, str, tuple[str, ...], str]] = {
+    "DZ": ("Algeria", "+213", "Africa/Algiers", "DZD", "DZD ", "Algerian Dinar", "ar", ("ar", "fr", "en"), "AMU"),
+    "AO": ("Angola", "+244", "Africa/Luanda", "AOA", "Kz ", "Angolan Kwanza", "en", ("en", "fr"), "SADC"),
+    "BJ": ("Benin", "+229", "Africa/Porto-Novo", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "ECOWAS_UEMOA"),
+    "BW": ("Botswana", "+267", "Africa/Gaborone", "BWP", "P ", "Botswana Pula", "en", ("en",), "SADC"),
+    "BF": ("Burkina Faso", "+226", "Africa/Ouagadougou", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "ECOWAS_UEMOA"),
+    "BI": ("Burundi", "+257", "Africa/Bujumbura", "BIF", "FBu ", "Burundian Franc", "fr", ("fr", "en"), "EAC"),
+    "CV": ("Cabo Verde", "+238", "Atlantic/Cape_Verde", "CVE", "CVE ", "Cabo Verdean Escudo", "en", ("en", "fr"), "ECOWAS"),
+    "CF": ("Central African Republic", "+236", "Africa/Bangui", "XAF", "FCFA ", "Central African CFA Franc", "fr", ("fr", "en"), "CEMAC"),
+    "TD": ("Chad", "+235", "Africa/Ndjamena", "XAF", "FCFA ", "Central African CFA Franc", "fr", ("fr", "ar", "en"), "CEMAC"),
+    "KM": ("Comoros", "+269", "Indian/Comoro", "KMF", "CF ", "Comorian Franc", "fr", ("fr", "ar", "en"), "COMESA"),
+    "CG": ("Republic of the Congo", "+242", "Africa/Brazzaville", "XAF", "FCFA ", "Central African CFA Franc", "fr", ("fr", "en"), "CEMAC"),
+    "CD": ("Democratic Republic of the Congo", "+243", "Africa/Kinshasa", "CDF", "FC ", "Congolese Franc", "fr", ("fr", "en"), "SADC_EAC"),
+    "DJ": ("Djibouti", "+253", "Africa/Djibouti", "DJF", "Fdj ", "Djiboutian Franc", "fr", ("fr", "ar", "en"), "IGAD_COMESA"),
+    "GQ": ("Equatorial Guinea", "+240", "Africa/Malabo", "XAF", "FCFA ", "Central African CFA Franc", "fr", ("fr", "en"), "CEMAC"),
+    "ER": ("Eritrea", "+291", "Africa/Asmara", "ERN", "Nfk ", "Eritrean Nakfa", "en", ("en", "ar"), "IGAD"),
+    "SZ": ("Eswatini", "+268", "Africa/Mbabane", "SZL", "E ", "Swazi Lilangeni", "en", ("en",), "SADC"),
+    "ET": ("Ethiopia", "+251", "Africa/Addis_Ababa", "ETB", "Br ", "Ethiopian Birr", "en", ("en", "ar"), "IGAD_COMESA"),
+    "GA": ("Gabon", "+241", "Africa/Libreville", "XAF", "FCFA ", "Central African CFA Franc", "fr", ("fr", "en"), "CEMAC"),
+    "GM": ("Gambia", "+220", "Africa/Banjul", "GMD", "D ", "Gambian Dalasi", "en", ("en",), "ECOWAS"),
+    "GN": ("Guinea", "+224", "Africa/Conakry", "GNF", "FG ", "Guinean Franc", "fr", ("fr", "en"), "ECOWAS"),
+    "GW": ("Guinea-Bissau", "+245", "Africa/Bissau", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "ECOWAS_UEMOA"),
+    "LS": ("Lesotho", "+266", "Africa/Maseru", "LSL", "L ", "Lesotho Loti", "en", ("en",), "SADC"),
+    "LR": ("Liberia", "+231", "Africa/Monrovia", "LRD", "L$ ", "Liberian Dollar", "en", ("en",), "ECOWAS"),
+    "LY": ("Libya", "+218", "Africa/Tripoli", "LYD", "LYD ", "Libyan Dinar", "ar", ("ar", "en"), "AMU"),
+    "MG": ("Madagascar", "+261", "Indian/Antananarivo", "MGA", "Ar ", "Malagasy Ariary", "fr", ("fr", "en"), "SADC_COMESA"),
+    "MW": ("Malawi", "+265", "Africa/Blantyre", "MWK", "MK ", "Malawian Kwacha", "en", ("en",), "SADC_COMESA"),
+    "ML": ("Mali", "+223", "Africa/Bamako", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "UEMOA"),
+    "MR": ("Mauritania", "+222", "Africa/Nouakchott", "MRU", "UM ", "Mauritanian Ouguiya", "ar", ("ar", "fr", "en"), "AMU"),
+    "MU": ("Mauritius", "+230", "Indian/Mauritius", "MUR", "Rs ", "Mauritian Rupee", "en", ("en", "fr"), "SADC_COMESA"),
+    "MA": ("Morocco", "+212", "Africa/Casablanca", "MAD", "MAD ", "Moroccan Dirham", "ar", ("ar", "fr", "en"), "AMU"),
+    "MZ": ("Mozambique", "+258", "Africa/Maputo", "MZN", "MT ", "Mozambican Metical", "en", ("en", "fr"), "SADC"),
+    "NA": ("Namibia", "+264", "Africa/Windhoek", "NAD", "N$ ", "Namibian Dollar", "en", ("en",), "SADC"),
+    "NE": ("Niger", "+227", "Africa/Niamey", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "UEMOA"),
+    "ST": ("Sao Tome and Principe", "+239", "Africa/Sao_Tome", "STN", "Db ", "Sao Tome and Principe Dobra", "fr", ("fr", "en"), "ECCAS"),
+    "SC": ("Seychelles", "+248", "Indian/Mahe", "SCR", "SR ", "Seychellois Rupee", "en", ("en", "fr"), "SADC_COMESA"),
+    "SL": ("Sierra Leone", "+232", "Africa/Freetown", "SLE", "Le ", "Sierra Leonean Leone", "en", ("en",), "ECOWAS"),
+    "SO": ("Somalia", "+252", "Africa/Mogadishu", "SOS", "Sh.So. ", "Somali Shilling", "ar", ("ar", "en"), "IGAD"),
+    "SS": ("South Sudan", "+211", "Africa/Juba", "SSP", "SSP ", "South Sudanese Pound", "en", ("en",), "EAC_IGAD"),
+    "SD": ("Sudan", "+249", "Africa/Khartoum", "SDG", "SDG ", "Sudanese Pound", "ar", ("ar", "en"), "IGAD_COMESA"),
+    "TZ": ("Tanzania", "+255", "Africa/Dar_es_Salaam", "TZS", "TSh ", "Tanzanian Shilling", "en", ("en",), "EAC_SADC"),
+    "TG": ("Togo", "+228", "Africa/Lome", "XOF", "CFA ", "West African CFA Franc", "fr", ("fr", "en"), "ECOWAS_UEMOA"),
+    "TN": ("Tunisia", "+216", "Africa/Tunis", "TND", "DT ", "Tunisian Dinar", "ar", ("ar", "fr", "en"), "AMU"),
+    "UG": ("Uganda", "+256", "Africa/Kampala", "UGX", "USh ", "Ugandan Shilling", "en", ("en",), "EAC_COMESA"),
+    "EH": ("Sahrawi Arab Democratic Republic", "+212", "Africa/El_Aaiun", "MAD", "MAD ", "Moroccan Dirham", "ar", ("ar", "fr", "en"), "AU_MALABO"),
+    "ZM": ("Zambia", "+260", "Africa/Lusaka", "ZMW", "ZK ", "Zambian Kwacha", "en", ("en",), "SADC_COMESA"),
+    "ZW": ("Zimbabwe", "+263", "Africa/Harare", "ZWG", "ZiG ", "Zimbabwe Gold", "en", ("en",), "SADC_COMESA"),
+}
+
+def _build_au_fallback_profile(code: str) -> CountryProfile:
+    name, dial, tz, curr_code, curr_sym, curr_name, lang, langs, bloc = AU_AFRICA_FALLBACK_SPECS[code]
+    return CountryProfile(
+        code=code,
+        name=name,
+        dial_code=dial,
+        timezone=tz,
+        currency_code=curr_code,
+        currency_symbol=curr_sym,
+        currency_name=curr_name,
+        default_language=lang,
+        supported_languages=langs,
+        corporate_id_label="Corporate Registration No.",
+        tax_id_label="Tax Identification No.",
+        compliance_badge=f"NEXUSVAULT_TECH Enterprise Engine - {name} ({bloc} / AU Malabo & NDPA Transfer Notice)",
+        procurement_regime=f"{code}_{bloc}_STAGE_GATE",
+        intake_stages=("1. KYC & Statutory Vetting", "2. Technical Bid Evaluation", "3. Financial Bid Evaluation", "4. Award & Audit Registry"),
+        example_org=f"{name} Institutional Procurement Directorate",
+        example_email=f"tenders@entity.{code.lower()}",
+        example_phone=f"{dial} 00 000 0000",
+        example_address=f"Capital Directorate, {name}",
+    )
 
 
 def normalize_country_code(raw: Any, fallback: str = "NG") -> str:
     cleaned = str(raw or "").strip().upper()
-    if cleaned in COUNTRY_PROFILES:
+    cleaned = AU_ALIASES.get(cleaned, cleaned)
+    if cleaned in COUNTRY_PROFILES or cleaned in AU_AFRICA_FALLBACK_SPECS:
         return cleaned
-    return fallback if fallback in COUNTRY_PROFILES else "NG"
+    fb = str(fallback or "NG").strip().upper()
+    fb = AU_ALIASES.get(fb, fb)
+    return fb if (fb in COUNTRY_PROFILES or fb in AU_AFRICA_FALLBACK_SPECS) else "NG"
 
 
 def get_country_profile(raw: Any, fallback: str = "NG") -> CountryProfile:
     code = normalize_country_code(raw, fallback=fallback)
-    return COUNTRY_PROFILES[code]
-
+    if code in COUNTRY_PROFILES:
+        return COUNTRY_PROFILES[code]
+    return _build_au_fallback_profile(code)
 
 def format_country_currency(
     amount: float | int,

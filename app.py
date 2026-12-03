@@ -6136,6 +6136,8 @@ def _render_home() -> None:
         st.session_state["active_procurement_regime"] = _country_profile.procurement_regime
         if _prev_cc != _country_profile.code or "active_language_code" not in st.session_state:
             st.session_state["active_language_code"] = _country_profile.default_language
+            from src.locale_profile import get_regulatory_context as _get_reg_ctx
+            st.session_state["active_regulatory_context"] = _get_reg_ctx(_country_profile.code)
     except Exception:
         _country_profile = None
     _banner_prefix = "🛡️"
@@ -6780,6 +6782,14 @@ def _render_home() -> None:
         _example_phone = str(getattr(_onboard_profile, "example_phone", "") or "+234 803 000 0000")
         _example_address = str(getattr(_onboard_profile, "example_address", "") or "Central Area, Abuja")
 
+        from legal_compliance import log_legal_consent, render_legal_footer, show_privacy_dialog, show_tos_dialog
+        _leg_c1, _leg_c2, _leg_c3 = st.columns([1.25, 1.35, 2.4])
+        with _leg_c1:
+            if st.button("Read Privacy Notice", key="nv_onboard_priv_btn", use_container_width=True):
+                show_privacy_dialog()
+        with _leg_c2:
+            if st.button("Read Terms of Service", key="nv_onboard_tos_btn", use_container_width=True):
+                show_tos_dialog()
         with st.form("corporate_onboarding_form"):
             st.markdown(
                 f"<div class='section-hdr'>{_step1_title}</div>"
@@ -6887,6 +6897,11 @@ def _render_home() -> None:
                         "- **Unchecked:** Submits your onboarding details straight through for approval and activation."
                     )
             st.markdown('</div>', unsafe_allow_html=True)
+            legal_consent_accepted = st.checkbox(
+                "I have read and agree to the NexusVault Terms of Service and NDPA Privacy Notice (v1.0-2026), and consent to sovereign processing of my submission records.",
+                value=False,
+                key="nv_onboarding_legal_consent_chk",
+            )
             submitted = st.form_submit_button(
                 "Submit Organizational Node for Approval and Activation",
                 use_container_width=True,
@@ -6925,6 +6940,8 @@ def _render_home() -> None:
                 "⚠️ Please fill in all required organizational entity fields "
                 "marked with an asterisk (*)."
             )
+        elif not legal_consent_accepted:
+            st.error("Please check the NDPA Privacy Notice and Terms of Service consent box before submitting.")
         elif submitted and preview_before_submit and not confirm_final_onboard:
             st.session_state["onboarding_draft_payload"] = {
                 "entity_type": entity_type,
@@ -6999,6 +7016,7 @@ def _render_home() -> None:
                 _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
                 _db_clear_working_state("draft::corporate_onboarding")
                 _persist_client_working_environment()
+                log_legal_consent(admin_email.strip() or email, org, tenant_id=str(lifecycle_tenant.get("tenant_id") or tenant_slug))
                 st.rerun()
 
     st.markdown(
@@ -7017,6 +7035,7 @@ def _render_home() -> None:
         "<div style='color: #00FF66; font-weight: bold; text-align: center;'>NEXUSVAULT_TECH Sovereign Enterprise Engine • NITDA / NDPA Compliant</div>",
         unsafe_allow_html=True,
     )
+    render_legal_footer()
 
 
 def _render_route_error(message: str) -> None:
