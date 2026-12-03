@@ -6921,7 +6921,7 @@ def _render_home() -> None:
             }
             st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
             _persist_client_working_environment(_live_draft_snapshot)
-
+    if "legal_consent_accepted" not in locals(): legal_consent_accepted = bool(st.session_state.get("nv_onboarding_legal_consent_chk", False))
     if submitted or confirm_final_onboard:
         if confirm_final_onboard and st.session_state.get("onboarding_draft_payload"):
             _d = st.session_state["onboarding_draft_payload"]
