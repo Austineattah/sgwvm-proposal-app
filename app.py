@@ -6281,7 +6281,7 @@ def _render_home() -> None:
         _thresh_info = ""
         if _proc_thresholds is not None:
             _t = _proc_thresholds(_country_profile.code)
-            _thresh_info = f" &nbsp;|&nbsp; <strong style='color:#38bdf8;'>Thresholds:</strong> {html.escape(_t['direct_limit'])} / {html.escape(_t['competitive_limit'])}"
+            _thresh_info = f" &nbsp;|&nbsp; <strong style='color:#38bdf8;'>{_lbl("thresholds_label", "Thresholds")}:</strong> {html.escape(_t['direct_limit'])} / {html.escape(_t['competitive_limit'])}"
 
         st.markdown(
             f"""
@@ -6665,6 +6665,31 @@ def _render_home() -> None:
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
                     <strong style="color: #fde047;">{_sc_txt("security_item_5_title", "5. Zero-Trust Tenant Isolation & Role Separation:")}</strong> {_sc_txt("security_item_5_body", "Strict multi-tenant isolation separates institutional workspaces, while least-privilege boundaries separate Internal Admin governance, Desk Officer unsolicited physical/scanned intake, Agentic AI subject-heading routing, and Evaluation Committee scoring-preventing unauthorized access or single-point manipulation.")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_6_title", "security_item_6_title")}</strong> {_sc_txt("security_item_6_body", "security_item_6_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_7_title", "security_item_7_title")}</strong> {_sc_txt("security_item_7_body", "security_item_7_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_8_title", "security_item_8_title")}</strong> {_sc_txt("security_item_8_body", "security_item_8_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_9_title", "security_item_9_title")}</strong> {_sc_txt("security_item_9_body", "security_item_9_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_10_title", "security_item_10_title")}</strong> {_sc_txt("security_item_10_body", "security_item_10_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_11_title", "security_item_11_title")}</strong> {_sc_txt("security_item_11_body", "security_item_11_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_12_title", "security_item_12_title")}</strong> {_sc_txt("security_item_12_body", "security_item_12_body")}
+                </p>
+                <p style="color: #f8fafc; margin: 0 0 12px 0; line-height: 1.7;">
+                    <strong style="color: #fde047;">{_sc_txt("security_item_13_title", "security_item_13_title")}</strong> {_sc_txt("security_item_13_body", "security_item_13_body")}
                 </p>
             </div>
             """,
