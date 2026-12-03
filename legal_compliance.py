@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 from datetime import datetime, timezone
 import streamlit as st
@@ -9,30 +10,55 @@ CONTACT_EMAIL = "Nexusvaultdigitaltechnologies@gmail.com"
 
 def init_consent_audit_table(db_path: str = "nexus_sovereign.db") -> None:
     """Create the NDPA consent audit table if it does not already exist."""
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS legal_consent_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_email TEXT NOT NULL,
-                organization_name TEXT,
-                tenant_id TEXT DEFAULT 'PUBLIC_ONBOARDING',
-                policy_version TEXT NOT NULL,
-                privacy_accepted INTEGER NOT NULL,
-                tos_accepted INTEGER NOT NULL,
-                accepted_at_utc TEXT NOT NULL
+    with closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS legal_consent_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_email TEXT NOT NULL,
+                    organization_name TEXT,
+                    tenant_id TEXT DEFAULT 'PUBLIC_ONBOARDING',
+                    policy_version TEXT NOT NULL,
+                    privacy_accepted INTEGER NOT NULL,
+                    tos_accepted INTEGER NOT NULL,
+                    accepted_at_utc TEXT NOT NULL
+                )
+                """
             )
-            """
-        )
-        conn.commit()
-        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(legal_consent_audit)").fetchall()}
-        for col_name, col_def in [
-            ("country_code", "TEXT DEFAULT 'NG'"),
-            ("language_code", "TEXT DEFAULT 'en'"),
-            ("regulatory_context", "TEXT DEFAULT 'Nigerian Sovereign (NDPA 2023 / NITDA / GAID)'"),
-        ]:
-            if col_name not in existing_cols:
-                conn.execute(f"ALTER TABLE legal_consent_audit ADD COLUMN {col_name} {col_def}")
+            existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(legal_consent_audit)").fetchall()}
+            for col_name, col_def in [
+                ("country_code", "TEXT DEFAULT 'NG'"),
+                ("language_code", "TEXT DEFAULT 'en'"),
+                ("regulatory_context", "TEXT DEFAULT 'Nigerian Sovereign (NDPA 2023 / NITDA / GAID)'"),
+            ]:
+                if col_name not in existing_cols:
+                    conn.execute(f"ALTER TABLE legal_consent_audit ADD COLUMN {col_name} {col_def}")
+
+
+def _resolve_consent_locale(
+    country_code: str | None = None,
+    language_code: str | None = None,
+    regulatory_context: str | None = None,
+) -> tuple[str, str, str]:
+    from src.international_staging import get_country_profile, normalize_country_code
+    from src.locale_profile import get_regulatory_context
+
+    raw_country = country_code
+    if not raw_country:
+        for key in ("selected_country_code", "onboarding_country_code", "country_code"):
+            val = st.session_state.get(key)
+            if val:
+                raw_country = str(val)
+                break
+    resolved_country = normalize_country_code(raw_country or "NG", fallback="NG")
+    profile = get_country_profile(resolved_country)
+
+    resolved_lang = str(language_code or st.session_state.get("active_language_code") or profile.default_language or "en").strip().lower()
+    resolved_reg = str(regulatory_context or st.session_state.get("active_regulatory_context") or "").strip()
+    if not resolved_reg:
+        resolved_reg = get_regulatory_context(resolved_country)
+    return resolved_country, resolved_lang, resolved_reg
 
 
 def log_legal_consent(
@@ -40,27 +66,39 @@ def log_legal_consent(
     organization_name: str = "",
     tenant_id: str = "PUBLIC_ONBOARDING",
     db_path: str = "nexus_sovereign.db",
+    country_code: str | None = None,
+    language_code: str | None = None,
+    regulatory_context: str | None = None,
 ) -> None:
-    """Record timestamped NDPA Privacy & Terms of Service acceptance."""
+    """Record timestamped NDPA Privacy & Terms of Service acceptance with locale metadata."""
     init_consent_audit_table(db_path)
     ts_utc = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO legal_consent_audit (
-                user_email, organization_name, tenant_id,
-                policy_version, privacy_accepted, tos_accepted, accepted_at_utc
-            ) VALUES (?, ?, ?, ?, 1, 1, ?)
-            """,
-            (
-                user_email.strip().lower(),
-                organization_name.strip(),
-                tenant_id,
-                POLICY_VERSION,
-                ts_utc,
-            ),
-        )
-        conn.commit()
+    resolved_country, resolved_lang, resolved_reg = _resolve_consent_locale(
+        country_code=country_code,
+        language_code=language_code,
+        regulatory_context=regulatory_context,
+    )
+    with closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO legal_consent_audit (
+                    user_email, organization_name, tenant_id,
+                    policy_version, privacy_accepted, tos_accepted, accepted_at_utc,
+                    country_code, language_code, regulatory_context
+                ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?, ?)
+                """,
+                (
+                    user_email.strip().lower(),
+                    organization_name.strip(),
+                    tenant_id,
+                    POLICY_VERSION,
+                    ts_utc,
+                    resolved_country,
+                    resolved_lang,
+                    resolved_reg,
+                ),
+            )
 
 
 @st.dialog("NexusVault Privacy Notice (NDPA 2023 Compliant)", width="large")
