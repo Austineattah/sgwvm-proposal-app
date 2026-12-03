@@ -1919,6 +1919,44 @@ def _render_departmental_directorate_interface(
             f"departmental_sector_{selected_id}",
         ),
     )
+    manual_route_options = list(_tenant_directorate_nodes(tenant))
+    if "General Administration / Manual Review" not in manual_route_options:
+        manual_route_options.append("General Administration / Manual Review")
+    if directorate not in manual_route_options:
+        manual_route_options.insert(0, directorate)
+    target_directorate = st.selectbox(
+        "Manual triage / department routing override",
+        options=manual_route_options,
+        index=manual_route_options.index(directorate),
+        key=_tenant_key(
+            tenant_slug,
+            "internal",
+            f"departmental_reroute_{selected_id}_{directorate}",
+        ),
+    )
+    if target_directorate != directorate and st.button(
+        "Apply department routing override",
+        key=_tenant_key(
+            tenant_slug,
+            "internal",
+            f"departmental_reroute_btn_{selected_id}_{directorate}",
+        ),
+    ):
+        try:
+            db.save_departmental_review_dossier(
+                tenant_slug=tenant_slug,
+                tracking_id=str(proposal["tracking_id"]),
+                source_type=str(proposal["source_type"]),
+                organization_name=str(proposal["organization_name"]),
+                proposal_title=str(proposal["proposal_title"]),
+                routed_directorate=target_directorate,
+                submitted_at=str(proposal.get("submitted_at") or ""),
+            )
+        except (sqlite3.Error, RuntimeError, TypeError, ValueError):
+            logging.exception("Departmental routing override failed for %s.", selected_id)
+            st.error("Could not update departmental routing for this proposal.")
+        else:
+            st.rerun()
     references: dict[str, str] = {}
     with st.expander("Optional registry identifiers / evidence references"):
         for check_name, label in (
