@@ -6156,20 +6156,31 @@ def _render_home() -> None:
                 _query_country = str(_qp.get("country") or "")
         except Exception:
             _query_country = ""
-        _country_codes = sorted(set(COUNTRY_PROFILES.keys()) | set(AU_AFRICA_FALLBACK_SPECS.keys()))
+        _country_codes = sorted(
+            set(COUNTRY_PROFILES.keys()) | set(AU_AFRICA_FALLBACK_SPECS.keys()),
+            key=lambda code: str(getattr(get_country_profile(code, fallback="NG"), "name", code) or code).casefold(),
+        )
         _default_cc = normalize_country_code(st.session_state.get("active_country_code") or _query_country or "NG", fallback="NG")
         if _default_cc not in _country_codes:
             _default_cc = "NG" if "NG" in _country_codes else _country_codes[0]
-        _col_spacer, _col_country = st.columns([3.3, 1.45])
+        _col_spacer, _col_country = st.columns([2.1, 2.65])
         with _col_country:
-            _selected_cc = st.selectbox(
-                "Country Reference",
-                options=_country_codes,
-                index=_country_codes.index(_default_cc),
-                format_func=lambda code: f"{get_country_profile(code, fallback='NG').name} ({code} | {get_country_profile(code, fallback='NG').currency_code})",
-                key="nv_onboarding_country_select",
-                help="Select jurisdiction to pull currency, default language, statutory IDs, and procurement stage profile.",
-            )
+            with st.container(border=True):
+                st.markdown("**COUNTRY REFERENCE** *(A-Z Selector)*")
+                _selected_cc = st.selectbox(
+                    "COUNTRY REFERENCE",
+                    options=_country_codes,
+                    index=_country_codes.index(_default_cc),
+                    format_func=lambda code: f"{getattr(get_country_profile(code, fallback='NG'), 'name', code)} ({code} | {getattr(get_country_profile(code, fallback='NG'), 'currency_code', 'NGN')})",
+                    key="nv_onboarding_country_select",
+                    label_visibility="collapsed",
+                    help="Select jurisdiction to automatically generate currency, default language, statutory IDs, and procurement stage profile.",
+                )
+                _preview_prof = get_country_profile(_selected_cc, fallback="NG")
+                _preview_lang = getattr(_preview_prof, "default_language", None) or st.session_state.get("active_language_code", "en-NG")
+                _preview_regime = getattr(_preview_prof, "procurement_regime", None) or st.session_state.get("active_procurement_regime", "Standard Sovereign Intake")
+                _preview_ids = ", ".join(getattr(_preview_prof, "statutory_ids", None) or getattr(_preview_prof, "id_types", None) or ["CAC / TIN / Statutory ID"])
+                st.caption(f"Currency: {getattr(_preview_prof, 'currency_code', 'NGN')} | Lang: {_preview_lang} | IDs: {_preview_ids} | Stage: {_preview_regime}")
         _prev_cc = st.session_state.get("active_country_code")
         _country_profile = get_country_profile(_selected_cc, fallback="NG")
         st.session_state["active_country_code"] = _country_profile.code
