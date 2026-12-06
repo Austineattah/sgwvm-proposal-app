@@ -7108,7 +7108,7 @@ def _render_home() -> None:
         """
         <div class="marquee-container">
             <div class="marquee-text">
-                CONSOLIDATING THE DIGITAL ECONOMIC VISION OF THE GOVERNMENT THROUGH INNOVATIVE TECHNOLOGIES
+                CONSOLIDATING THE DIGITAL ECO-SYSTEM THROUGH INNOVATIVE TECHNOLOGIES
             </div>
         </div>
         """,
