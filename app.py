@@ -6926,7 +6926,104 @@ display: none !important;
                 st.session_state["onboarding_review_mode"] = False
 
     if not review_active:
-        _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
+        _mode_key = "nv_onboarding_tenant_mode"
+        _nonce_key = "nv_onboarding_seed_nonce"
+        if _mode_key not in st.session_state:
+            st.session_state[_mode_key] = (
+                "Returning Incomplete Client Tenant"
+                if st.session_state.get("onboarding_draft_payload")
+                else "Fresh Client Tenant",
+            )
+        _prev_mode = st.session_state.get(_mode_key)
+        _onboard_mode = st.radio(
+            "Client Tenant Onboarding Mode",
+            ["Fresh Client Tenant", "Returning Incomplete Client Tenant"],
+            horizontal=True,
+            key=_mode_key,
+        )
+        if _onboard_mode != _prev_mode:
+            if _onboard_mode == "Fresh Client Tenant":
+                st.session_state.pop("onboarding_draft_payload", None)
+                st.session_state.pop("_draft_last_saved", None)
+                st.session_state["onboarding_review_mode"] = False
+                _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
+                _db_clear_working_state("draft::corporate_onboarding")
+            elif not st.session_state.get("onboarding_draft_payload"):
+                _saved_draft = _dm_get_draft("corporate_onboarding", scope_id="onboarding_portal")
+                if isinstance(_saved_draft, dict) and _saved_draft:
+                    st.session_state["onboarding_draft_payload"] = _saved_draft
+                    st.session_state["_draft_last_saved"] = _saved_draft.get("last_saved", "")
+            st.session_state[_nonce_key] = int(st.session_state.get(_nonce_key) or 0) + 1
+            st.rerun()
+        _seed_nonce = int(st.session_state.get(_nonce_key) or 0)
+        if _onboard_mode == "Returning Incomplete Client Tenant":
+            if not st.session_state.get("onboarding_draft_payload"):
+                _saved_draft = _dm_get_draft("corporate_onboarding", scope_id="onboarding_portal")
+                if isinstance(_saved_draft, dict) and _saved_draft:
+                    st.session_state["onboarding_draft_payload"] = _saved_draft
+                    st.session_state["_draft_last_saved"] = _saved_draft.get("last_saved", "")
+            _lk_col_in, _lk_col_btn = st.columns([3, 1])
+            with _lk_col_in:
+                _lookup_query = st.text_input(
+                    "Saved Tenant Slug or Admin Email",
+                    value=str(st.session_state.get("nv_returning_tenant_lookup") or ""),
+                    placeholder="e.g., agency_a1b2c3d4 or admin@institution.org",
+                    key="nv_returning_tenant_lookup_input",
+                )
+            with _lk_col_btn:
+                st.markdown("<div style=\"height: 1.72rem;\"></div>", unsafe_allow_html=True)
+                _lookup_clicked = st.button("Load Draft / Tenant", key="nv_returning_tenant_lookup_btn", use_container_width=True)
+            if _lookup_clicked:
+                _q_raw = str(_lookup_query or "").strip()
+                _q_low = _q_raw.lower()
+                st.session_state["nv_returning_tenant_lookup"] = _q_raw
+                _hydrated = None
+                if _q_low:
+                    _ws_state = _db_load_working_state(f"workspace::{_q_low}")
+                    if isinstance(_ws_state, dict) and isinstance(_ws_state.get("onboarding_draft_payload"), dict):
+                        _hydrated = dict(_ws_state["onboarding_draft_payload"])
+                if _hydrated is None and _q_low:
+                    try:
+                        _t_rec = db.get_tenant_by_slug(_q_low) if hasattr(db, "get_tenant_by_slug") else None
+                        if not isinstance(_t_rec, dict) and hasattr(db, "list_tenants"):
+                            for _cand in (db.list_tenants() or []):
+                                if not isinstance(_cand, dict):
+                                    continue
+                                _c_slug = str(_cand.get("tenant_slug") or _cand.get("slug") or "").strip().lower()
+                                _c_mail = str(_cand.get("admin_email") or "").strip().lower()
+                                if _q_low in {_c_slug, _c_mail}:
+                                    _t_rec = _cand
+                                    break
+                        if isinstance(_t_rec, dict) and _t_rec:
+                            _hydrated = {
+                                "entity_type": str(_t_rec.get("institution_category") or _t_rec.get("entity_type") or ""),
+                                "org": str(_t_rec.get("full_corporation_name") or _t_rec.get("org_name") or ""),
+                                "email": str(_t_rec.get("admin_email") or ""),
+                                "phone": str(_t_rec.get("admin_phone") or ""),
+                                "address": str(_t_rec.get("headquarters_address") or _t_rec.get("address") or ""),
+                                "admin_email": str(_t_rec.get("admin_email") or ""),
+                                "custom_title": str(_t_rec.get("custom_portal_heading") or st.session_state.get("custom_portal_heading") or ""),
+                                "sub_package": str(_t_rec.get("sub_package") or ""),
+                            }
+                    except Exception as _lk_exc:
+                        logging.exception("Returning tenant lookup failed for %s.", _q_raw)
+                        st.warning(f"Could not query saved tenant records: {_lk_exc}")
+                if isinstance(_hydrated, dict) and any(str(_hydrated.get(k) or "").strip() for k in ("org", "email", "admin_email")):
+                    st.session_state["onboarding_draft_payload"] = _hydrated
+                    st.session_state[_nonce_key] = int(st.session_state.get(_nonce_key) or 0) + 1
+                    st.success(f"Loaded record for '{_q_raw}' into onboarding form.")
+                    st.rerun()
+                else:
+                    st.warning("No matching incomplete draft or tenant record found for that slug or admin email.")
+            _last_saved = str(st.session_state.get("_draft_last_saved") or "").strip()
+            if st.session_state.get("onboarding_draft_payload"):
+                _stamp = f" (Last saved: {_last_saved})" if _last_saved else ""
+                st.info(f"Resuming saved incomplete client tenant draft{_stamp}. Complete any remaining fields below.")
+            else:
+                st.info("No saved incomplete client tenant draft found yet. Enter a slug/email above or fill out the form below.")
+            _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
+        else:
+            _draft_seed = {}
         _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
         _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
 
@@ -7037,6 +7134,7 @@ display: none !important;
                 _entity_options,
                 index=_entity_idx,
                 help=get_help_text("entity_type"),
+                key=f"nv_onboard_entity_type_{_seed_nonce}",
             )
 
             col_a, col_b = st.columns(2)
@@ -7046,12 +7144,14 @@ display: none !important;
                     value=str(_draft_seed.get("org") or ""),
                     placeholder=f"e.g., {_example_org}",
                     help=get_help_text("organization_name"),
+                    key=f"nv_onboard_org_{_seed_nonce}",
                 )
                 corp_email = st.text_input(
                     _dispatch_email_label,
                     value=str(_draft_seed.get("email") or ""),
                     placeholder=_example_email,
                     help=get_help_text("corporate_email"),
+                    key=f"nv_onboard_email_{_seed_nonce}",
                 )
 
             with col_b:
@@ -7060,18 +7160,21 @@ display: none !important;
                     value=str(_draft_seed.get("phone") or ""),
                     placeholder=_example_phone,
                     help=get_help_text("contact_phone"),
+                    key=f"nv_onboard_phone_{_seed_nonce}",
                 )
                 corp_address = st.text_input(
                     _hq_address_label,
                     value=str(_draft_seed.get("address") or ""),
                     placeholder=_example_address,
                     help=get_help_text("organization_address"),
+                    key=f"nv_onboard_address_{_seed_nonce}",
                 )
                 admin_email = st.text_input(
                     _admin_email_label,
                     value=str(_draft_seed.get("admin_email") or ""),
                     placeholder="executive-office@entity.org",
                     help=get_help_text("admin_email"),
+                    key=f"nv_onboard_admin_email_{_seed_nonce}",
                 )
 
             st.markdown(
@@ -7084,12 +7187,14 @@ display: none !important;
                     _custom_title_label,
                     value=str(_draft_seed.get("custom_title") or st.session_state["custom_portal_heading"]),
                     help=get_help_text("custom_title"),
+                    key=f"nv_onboard_custom_title_{_seed_nonce}",
                 )
                 sub_package = st.selectbox(
                     _tier_label,
                     _tier_options,
                     index=_tier_idx,
                     help=get_help_text("subscription_tier"),
+                    key=f"nv_onboard_sub_package_{_seed_nonce}",
                 )
             with col_d:
                 uploaded_logo = st.file_uploader(
