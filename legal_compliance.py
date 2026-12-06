@@ -184,7 +184,7 @@ def render_onboarding_consent_gate(key_prefix: str = "onboard") -> bool:
 def render_legal_footer() -> None:
     """Render persistent legal & NDPA contact footer across views."""
     st.divider()
-    st.caption(
-        f"2026 NexusVault Digital Technologies  |  {COMPANY_ADDRESS}  |  "
-        f"NDPA 2023 Compliant  |  Data Protection Desk: {CONTACT_EMAIL}"
-    )
+    st.caption(f"NexusVault Policy Version: {POLICY_VERSION}")
+
+
+

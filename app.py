@@ -6690,7 +6690,7 @@ display: none !important;
                     <strong style="color: #fde047;">__ABOUT_ARCH_TITLE__</strong> __ABOUT_ARCH_BODY__
                 </p>
                 <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                    <strong style="color: #fde047;">__ABOUT_GOV_TITLE__</strong> __ABOUT_GOV_BODY__
+                    <strong style="color: #fde047;">__ABOUT_GOV_TITLE__</strong> __ABOUT_GOV_BODY__<br><br><strong style="color: #fde047;">About Us &amp; Contact Desk:</strong> 2026 NexusVault Digital Technologies | No 2, Lavista Court Estate, Lokogoma, FCT, Abuja | NDPA 2023 Compliant | Data Protection Desk: Nexusvaultdigitaltechnologies@gmail.com
                 </p>
             </div>
             """
