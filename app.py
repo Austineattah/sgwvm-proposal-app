@@ -1508,12 +1508,12 @@ def _parse_dual_proposal_headings(title_text: str) -> dict[str, str]:
         return {}
     headings: dict[str, str] = {}
     pres_match = re.search(
-        r"\bpresident(?:'s|\s+office|\s+commission|\s+directorate)?\s*[:\---/]\s*([^|;/\n]+)",
+        r"\bpresident(?:'s|\s+office|\s+commission|\s+directorate)?\s*[:\-/]\s*([^|;/\n]+)",
         raw,
         flags=re.IGNORECASE,
     )
     comm_match = re.search(
-        r"\bcommission(?:\s+office|\s+secretariat|\s+directorate)?\s*[:\---/]\s*([^|;/\n]+)",
+        r"\bcommission(?:\s+office|\s+secretariat|\s+directorate)?\s*[:\-/]\s*([^|;/\n]+)",
         raw,
         flags=re.IGNORECASE,
     )
