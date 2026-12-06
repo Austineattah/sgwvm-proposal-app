@@ -44,6 +44,8 @@ class CountryProfile:
     example_email: str = "contact@entity.gov.ng"
     example_phone: str = "+234 803 000 0000"
     example_address: str = "Central Area, Abuja"
+    treasury_rail_code: str = "SOVEREIGN_TREASURY"
+    treasury_rail_label: str = "Sovereign Treasury / Institutional Bank Rail"
 
 
 COUNTRY_PROFILES: dict[str, CountryProfile] = {
@@ -465,6 +467,8 @@ def _build_au_fallback_profile(code: str) -> CountryProfile:
         example_email=f"tenders@entity.{code.lower()}",
         example_phone=f"{dial} 00 000 0000",
         example_address=f"Capital Directorate, {name}",
+        treasury_rail_code="MA_TGR_CMI" if code == "MA" else f"{code}_SOVEREIGN_TREASURY",
+        treasury_rail_label="TGR (Tresorerie Generale du Royaume) / CMI" if code == "MA" else f"{name} Sovereign Treasury / Institutional Bank Rail",
     )
 
 

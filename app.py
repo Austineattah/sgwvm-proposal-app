@@ -7292,6 +7292,31 @@ display: none !important;
                 if uploaded_logo is not None:
                     logo_filename = _store_tenant_logo(tenant_slug, uploaded_logo)
                     logo_file_path = _tenant_logo_directory() / logo_filename
+                _onboard_country_code = (
+                    str(st.session_state.get("selected_country_code")
+                        or st.session_state.get("country_code")
+                        or "NG"
+                    ).strip().upper() or "NG"
+                )
+                try:
+                    from src.international_staging import get_country_profile
+                    _onboard_profile = get_country_profile(_onboard_country_code, fallback="NG")
+                except Exception:
+                    _onboard_profile = None
+                _onboard_currency_code = (
+                    str(st.session_state.get("selected_currency_code")
+                        or st.session_state.get("currency_code")
+                        or getattr(_onboard_profile, "currency_code", "")
+                        or "NGN"
+                    ).strip().upper() or "NGN"
+                )
+                _onboard_language_code = (
+                    str(st.session_state.get("selected_language_code")
+                        or st.session_state.get("language_code")
+                        or getattr(_onboard_profile, "language_code", "")
+                        or "en"
+                    ).strip().lower() or "en"
+                )
                 db.create_tenant_onboarding(
                     {
                         "tenant_slug": tenant_slug,
@@ -7301,6 +7326,9 @@ display: none !important;
                         "cac_registration_number": "N/A",
                         "admin_email": admin_email.strip() or email,
                         "admin_phone": phone,
+                        "country_code": _onboard_country_code,
+                        "currency_code": _onboard_currency_code,
+                        "language_code": _onboard_language_code,
                     }
                 )
                 lifecycle_database = NexusDatabaseAdapter()
@@ -7330,6 +7358,9 @@ display: none !important;
                 st.session_state["sub_package"] = sub_package
                 st.session_state["admin_email"] = admin_email.strip() or email
                 st.session_state["custom_portal_heading"] = custom_title_input.strip()
+                st.session_state["country_code"] = _onboard_country_code
+                st.session_state["currency_code"] = _onboard_currency_code
+                st.session_state["language_code"] = _onboard_language_code
                 _onboard_base_slug = str(lifecycle_tenant["slug"])
                 st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
                 st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"

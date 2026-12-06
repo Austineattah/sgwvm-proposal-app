@@ -1273,6 +1273,23 @@ def _default_tenant_payment_mode(institution_category: Any) -> str:
     )
 
 
+def _resolve_onboarding_currency(onboarding_data: dict[str, Any] | None) -> str:
+    data = onboarding_data if isinstance(onboarding_data, dict) else {}
+    explicit = str(data.get("currency_code") or "").strip().upper()
+    if len(explicit) == 3 and explicit.isalpha():
+        return explicit
+    country_code = str(data.get("country_code") or "NG").strip().upper() or "NG"
+    try:
+        from src.international_staging import get_country_profile
+        profile = get_country_profile(country_code, fallback="NG")
+        code = str(getattr(profile, "currency_code", "") or "").strip().upper()
+        if len(code) == 3 and code.isalpha():
+            return code
+    except Exception:
+        pass
+    return "NGN"
+
+
 def _bounded_setting_text(
     value: Any,
     field_name: str,
@@ -4947,11 +4964,12 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     corporate_account_number, corporate_account_name,
                     payment_reference_prefix, lodgment_instructions,
                     updated_at, updated_by
-                ) VALUES (?, '', NULL, '', NULL, ?, 0, 'NGN', ?, '', '', '', '', '', ?, ?)
+                ) VALUES (?, '', NULL, '', NULL, ?, 0, ?, ?, '', '', '', '', '', ?, ?)
                 """,
                 (
                     tenant_slug,
                     "Tender Fee/Bidding Document Fee",
+                    _resolve_onboarding_currency(onboarding_data),
                     _default_tenant_payment_mode(institution_category),
                     created_at,
                     "system_onboarding",
