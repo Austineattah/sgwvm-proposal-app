@@ -1501,18 +1501,139 @@ def _tenant_directorate_nodes(tenant: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(names)
 
 
+def _parse_dual_proposal_headings(title_text: str) -> dict[str, str]:
+    """Deterministically extract President / Commission or split dual headings."""
+    raw = str(title_text or "").strip()
+    if not raw:
+        return {}
+    headings: dict[str, str] = {}
+    pres_match = re.search(
+        r"\bpresident(?:'s|\s+office|\s+commission|\s+directorate)?\s*[:\---/]\s*([^|;/\n]+)",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    comm_match = re.search(
+        r"\bcommission(?:\s+office|\s+secretariat|\s+directorate)?\s*[:\---/]\s*([^|;/\n]+)",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    if pres_match:
+        headings["president"] = pres_match.group(1).strip()
+    if comm_match:
+        headings["commission"] = comm_match.group(1).strip()
+    if not headings and "/" in raw:
+        parts = [p.strip() for p in raw.split("/", 1) if p.strip()]
+        if len(parts) == 2:
+            headings["primary_heading"] = parts[0]
+            headings["secondary_heading"] = parts[1]
+    return headings
+
+
+def _match_subject_directorate(
+    segment_text: str,
+    configured_departments: list[Any],
+) -> tuple[str | None, list[str]]:
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(segment_text or "").casefold()).strip()
+    if not normalized:
+        return None, []
+    matches = [
+        (
+            sum(keyword in normalized for keyword in keywords),
+            directorate,
+            keywords,
+        )
+        for directorate, keywords in _DIRECTORATE_SUBJECT_RULES
+    ]
+    match_count, directorate, keywords = max(matches, default=(0, "", ()))
+    if match_count <= 0 or not directorate:
+        return None, []
+    resolved = directorate
+    if configured_departments:
+        norm_kw = set(keywords)
+        norm_kw.update(w for w in directorate.casefold().split() if len(w) > 3)
+        for item in configured_departments:
+            name = item.get("name") if isinstance(item, Mapping) else item
+            if isinstance(name, str) and name.strip():
+                tokens = set(re.sub(r"[^a-z0-9]+", " ", name.casefold()).split())
+                if norm_kw.intersection(tokens):
+                    resolved = name.strip()
+                    break
+    matched_terms = [kw for kw in keywords if kw in normalized]
+    return resolved, matched_terms
+
+
+def _resolve_proposal_routing_details(
+    proposal: Mapping[str, Any],
+    tenant: Mapping[str, Any],
+) -> dict[str, Any]:
+    saved_directorate = str(proposal.get("routed_directorate") or "").strip()
+    title = str(proposal.get("proposal_title") or "")
+    allowed_nodes = list(_tenant_directorate_nodes(tenant))
+
+    configured_departments = tenant.get("sub_directorates_json")
+    if isinstance(configured_departments, str):
+        try:
+            configured_departments = json.loads(configured_departments)
+        except json.JSONDecodeError:
+            configured_departments = []
+    if not isinstance(configured_departments, list):
+        configured_departments = []
+
+    headings = _parse_dual_proposal_headings(title)
+    dual_detected = len(headings) >= 2
+
+    if proposal.get("source_type") == "physical" and saved_directorate:
+        primary_dir = saved_directorate
+        basis = "Persisted desk-officer routing recommendation."
+        corouted: list[str] = []
+    else:
+        primary_dir, basis = _recommend_proposal_directorate(title, tenant)
+        corouted = []
+
+    if dual_detected:
+        ordered_segments = []
+        for key in ("president", "commission", "primary_heading", "secondary_heading"):
+            if key in headings:
+                ordered_segments.append((key, headings[key]))
+        for _, seg_text in ordered_segments[1:]:
+            sec_dir, _ = _match_subject_directorate(seg_text, configured_departments)
+            if sec_dir and sec_dir != primary_dir and sec_dir not in corouted:
+                corouted.append(sec_dir)
+        if not corouted and len(ordered_segments) >= 2:
+            fallback_node = next(
+                (n for n in allowed_nodes if n != primary_dir and n != "General Administration / Manual Review"),
+                None,
+            )
+            if fallback_node:
+                corouted.append(fallback_node)
+        basis = f"{basis} | Dual-heading co-route ({', '.join(corouted) or 'none'})."
+
+    audit_trace = {
+        "rule_version": "dual-heading-v1",
+        "tracking_id": str(proposal.get("tracking_id") or ""),
+        "source_type": str(proposal.get("source_type") or ""),
+        "dual_heading_detected": dual_detected,
+        "headings": headings,
+        "primary_directorate": primary_dir,
+        "corouted_stakeholders": corouted,
+        "routing_basis": basis,
+    }
+    return {
+        "primary_directorate": primary_dir,
+        "corouted_stakeholders": corouted,
+        "dual_heading_detected": dual_detected,
+        "headings": headings,
+        "routing_basis": basis,
+        "audit_trace": audit_trace,
+    }
+
+
 def _proposal_directorate(
     proposal: Mapping[str, Any],
     tenant: Mapping[str, Any],
 ) -> tuple[str, str]:
-    saved_directorate = str(proposal.get("routed_directorate") or "").strip()
-    if proposal.get("source_type") == "physical" and saved_directorate:
-        return saved_directorate, "Persisted desk-officer routing recommendation."
-    recommendation, basis = _recommend_proposal_directorate(
-        str(proposal.get("proposal_title") or ""),
-        tenant,
-    )
-    return recommendation, basis
+    details = _resolve_proposal_routing_details(proposal, tenant)
+    return details["primary_directorate"], details["routing_basis"]
 
 
 def _masked_compliance_reference(value: str) -> str:
@@ -1826,10 +1947,14 @@ def _render_departmental_directorate_interface(
         proposals = db.get_tenant_governance_proposals(tenant_slug)
         routed_proposals = []
         for proposal in proposals:
-            proposal_route, routing_basis = _proposal_directorate(proposal, tenant)
+            routing_details = _resolve_proposal_routing_details(proposal, tenant)
+            proposal_route = routing_details["primary_directorate"]
+            routing_basis = routing_details["routing_basis"]
             proposal_with_route = dict(proposal)
             proposal_with_route["routed_directorate"] = proposal_route
             proposal_with_route["routing_basis"] = routing_basis
+            proposal_with_route["corouted_stakeholders"] = routing_details["corouted_stakeholders"]
+            proposal_with_route["routing_audit"] = routing_details["audit_trace"]
             db.save_departmental_review_dossier(
                 tenant_slug=tenant_slug,
                 tracking_id=str(proposal["tracking_id"]),
@@ -1877,6 +2002,12 @@ def _render_departmental_directorate_interface(
     st.write("Proposal:", proposal["proposal_title"])
     st.write("Tracking ID:", proposal["tracking_id"])
     st.write("Routing basis:", proposal["routing_basis"])
+    corouted = proposal.get("corouted_stakeholders") or []
+    if corouted:
+        st.write("Co-routed stakeholders:", ", ".join(str(item) for item in corouted))
+    if proposal.get("routing_audit"):
+        with st.expander("Routing audit trace", expanded=False):
+            st.json(proposal["routing_audit"])
     if proposal.get("cac_registration_number"):
         st.write(
             "CAC reference:",
@@ -6211,102 +6342,106 @@ def _render_home() -> None:
         _hero_subtitle = _hero_get_text("hero_subtitle", _hero_lang)
     except Exception:
         _hero_subtitle = "Configure organizational scope and deploy a transparent, auditable proposal and KYC intake gateway."
-    st.markdown(
-        f"""
-        <style>
-            @keyframes nv-banner-pan {{
-                0% {{ transform: translateX(-115%) skewX(-22deg); opacity: 0; }}
-                18% {{ opacity: 0.9; }}
-                82% {{ opacity: 0.9; }}
-                100% {{ transform: translateX(240%) skewX(-22deg); opacity: 0; }}
-            }}
-            .nv-hero-card {{
-                position: relative;
-                overflow: hidden;
-                background:
-                    linear-gradient(120deg, rgba(56, 189, 248, 0.14) 0%, transparent 38%),
-                    linear-gradient(135deg, #091322 0%, #0f1c30 58%, #070e1a 100%) !important;
-                backdrop-filter: blur(14px);
-                padding: 15px 22px 15px 24px;
-                border-radius: 3px 14px 3px 14px;
-                border: 1px solid rgba(56, 189, 248, 0.45);
-                border-left: 4px solid #38bdf8;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(125, 211, 252, 0.25);
-                margin-bottom: 14px;
-            }}
-            .nv-hero-card::after {{
-                content: "";
-                position: absolute;
-                top: -20%;
-                bottom: -20%;
-                left: 0;
-                width: 34%;
-                background: linear-gradient(
-                    90deg,
-                    transparent 0%,
-                    rgba(56, 189, 248, 0.06) 25%,
-                    rgba(125, 211, 252, 0.24) 50%,
-                    rgba(56, 189, 248, 0.06) 75%,
-                    transparent 100%
-                );
-                animation: nv-banner-pan 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-                pointer-events: none;
-            }}
-            @media (prefers-reduced-motion: reduce) {{
-                .nv-hero-card::after {{
-                    animation: none !important;
-                    display: none !important;
-                }}
-            }}
-        </style>
-        <div class="nv-hero-card">
-            <div style="position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center;
-                        flex-wrap: wrap; gap: 12px; min-width: 0;">
-                <div class="nv-hero-main" style="flex: 1 1 300px; min-width: 0; max-width: 100%;">
-                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 5px;">
-                        <div class="nv-hero-logo-wrap" style="display: inline-flex; align-items: center; max-width: 240px; min-width: 0;">
-                            {_banner_prefix}
-                        </div>
-                        <span style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase;
-                                     color: #7dd3fc; background: rgba(14, 165, 233, 0.16);
-                                     border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 4px; padding: 2px 9px;">
-                            {html.escape(_country_profile.compliance_badge if _country_profile is not None else "NITDA / NDPA Aligned")}
-                        </span>
-                    </div>
-                    <h1 class="nv-hero-title" style="color: #f8fafc !important; margin: 0 0 3px 0; font-size: 19.5px;
-                               font-weight: 900; letter-spacing: 0.8px; line-height: 1.22;
-                               font-family: 'Plus Jakarta Sans', sans-serif;
-                               text-shadow: 0 2px 12px rgba(56, 189, 248, 0.25);
-                               display: block !important;">
-                        {safe_heading}
-                    </h1>
-                    <p style="color: #cbd5e1 !important; margin: 0; font-size: 12.5px;
-                              font-weight: 500; line-height: 1.4;
-                              font-family: 'Plus Jakarta Sans', sans-serif;">
-                        {html.escape(_hero_subtitle)}
-                    </p>
-                </div>
-                <div style="display: flex; align-items: center;
-                            background: rgba(15, 23, 42, 0.8);
-                            border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 10px;
-                            padding: 7px 12px; gap: 9px;">
-                    <svg width="28" height="19" viewBox="0 0 3 2" style="border-radius: 3px; flex-shrink: 0;">
-                        <rect width="1" height="2" x="0" fill="#008751"/>
-                        <rect width="1" height="2" x="1" fill="#FFFFFF"/>
-                        <rect width="1" height="2" x="2" fill="#008751"/>
-                    </svg>
-                    <div style="line-height: 1.15;">
-                        <div style="color: #f8fafc; font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
-                                    font-family: 'Plus Jakarta Sans', sans-serif;">FEDERAL REPUBLIC</div>
-                        <div style="color: #34d399; font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
-                                    font-family: 'Plus Jakarta Sans', sans-serif;">OF NIGERIA</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    _active_hero_cc = st.session_state.get("active_country_code") or (getattr(_country_profile, "code", "NG") if "_country_profile" in locals() and _country_profile is not None else "NG")
+    try:
+        from gallery import render_hero_jurisdiction_strip as _nv_render_hero_flags
+        _hero_flag_strip = _nv_render_hero_flags(_active_hero_cc, base_code="NG")
+    except Exception:
+        _hero_flag_strip = ""
+    _hero_strip_block = (
+        f"<div style='padding-bottom: 30px;'>{_hero_flag_strip}</div>"
+        if _hero_flag_strip
+        else ""
     )
+    _hero_badge_label = html.escape(
+        _country_profile.compliance_badge
+        if _country_profile is not None
+        else "NITDA / NDPA Aligned"
+    )
+    _hero_html = "\n".join(
+        line.lstrip()
+        for line in f"""
+<style>
+@keyframes nv-banner-pan {{
+0% {{ transform: translateX(-115%) skewX(-22deg); opacity: 0; }}
+18% {{ opacity: 0.9; }}
+82% {{ opacity: 0.9; }}
+100% {{ transform: translateX(240%) skewX(-22deg); opacity: 0; }}
+}}
+.nv-hero-card {{
+position: relative;
+overflow: hidden;
+background:
+linear-gradient(120deg, rgba(56, 189, 248, 0.14) 0%, transparent 38%),
+linear-gradient(135deg, #091322 0%, #0f1c30 58%, #070e1a 100%) !important;
+backdrop-filter: blur(14px);
+padding: 15px 96px 15px 24px;
+border-radius: 3px 14px 3px 14px;
+border: 1px solid rgba(56, 189, 248, 0.45);
+border-left: 4px solid #38bdf8;
+box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(125, 211, 252, 0.25);
+margin-bottom: 14px;
+}}
+.nv-hero-card::after {{
+content: "";
+position: absolute;
+top: -20%;
+bottom: -20%;
+left: 0;
+width: 34%;
+background: linear-gradient(
+90deg,
+transparent 0%,
+rgba(56, 189, 248, 0.06) 25%,
+rgba(125, 211, 252, 0.24) 50%,
+rgba(56, 189, 248, 0.06) 75%,
+transparent 100%
+);
+animation: nv-banner-pan 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+pointer-events: none;
+}}
+@media (prefers-reduced-motion: reduce) {{
+.nv-hero-card::after {{
+animation: none !important;
+display: none !important;
+}}
+}}
+</style>
+<div class="nv-hero-card">
+<div style="position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0;">
+<div class="nv-hero-main" style="flex: 1 1 300px; min-width: 0; max-width: 100%;">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 5px;">
+<div class="nv-hero-logo-wrap" style="display: inline-flex; align-items: center; max-width: 240px; min-width: 0;">
+{_banner_prefix}
+</div>
+<span style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; color: #7dd3fc; background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 4px; padding: 2px 9px;">
+{_hero_badge_label}
+</span>
+</div>
+<h1 class="nv-hero-title" style="color: #f8fafc !important; margin: 0 0 3px 0; font-size: 19.5px; font-weight: 900; letter-spacing: 0.8px; line-height: 1.22; font-family: 'Plus Jakarta Sans', sans-serif; text-shadow: 0 2px 12px rgba(56, 189, 248, 0.25); display: block !important;">
+{safe_heading}
+</h1>
+<p style="color: #cbd5e1 !important; margin: 0; font-size: 12.5px; font-weight: 500; line-height: 1.4; font-family: 'Plus Jakarta Sans', sans-serif;">
+{html.escape(_hero_subtitle)}
+</p>
+{_hero_strip_block}
+</div>
+<div style="position: absolute; top: 12px; right: 14px; z-index: 2; display: flex; align-items: center; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 10px; padding: 7px 12px; gap: 9px;">
+<svg width="28" height="19" viewBox="0 0 3 2" style="border-radius: 3px; flex-shrink: 0;">
+<rect width="1" height="2" x="0" fill="#008751"/>
+<rect width="1" height="2" x="1" fill="#FFFFFF"/>
+<rect width="1" height="2" x="2" fill="#008751"/>
+</svg>
+<div style="line-height: 1.15;">
+<div style="color: #f8fafc; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; font-family: 'Plus Jakarta Sans', sans-serif;">FEDERAL REPUBLIC</div>
+<div style="color: #34d399; font-size: 9px; font-weight: 700; letter-spacing: 0.4px; font-family: 'Plus Jakarta Sans', sans-serif;">OF NIGERIA</div>
+</div>
+</div>
+</div>
+</div>
+""".splitlines()
+    )
+    st.markdown(_hero_html, unsafe_allow_html=True)
     if _country_profile is not None:
         try:
             from src.i18n_staging import get_text as _i18n_text, is_rtl_language as _i18n_rtl
