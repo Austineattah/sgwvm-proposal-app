@@ -6349,7 +6349,7 @@ def _render_home() -> None:
     except Exception:
         _hero_flag_strip = ""
     _hero_strip_block = (
-        f"<div style='padding-bottom: 30px;'>{_hero_flag_strip}</div>"
+        f"{_hero_flag_strip}"
         if _hero_flag_strip
         else ""
     )
@@ -6418,16 +6418,16 @@ display: none !important;
 {_hero_badge_label}
 </span>
 </div>
+{_hero_strip_block}
 <h1 class="nv-hero-title" style="color: #f8fafc !important; margin: 0 0 3px 0; font-size: 19.5px; font-weight: 900; letter-spacing: 0.8px; line-height: 1.22; font-family: 'Plus Jakarta Sans', sans-serif; text-shadow: 0 2px 12px rgba(56, 189, 248, 0.25); display: block !important;">
 {safe_heading}
 </h1>
 <p style="color: #cbd5e1 !important; margin: 0; font-size: 12.5px; font-weight: 500; line-height: 1.4; font-family: 'Plus Jakarta Sans', sans-serif;">
 {html.escape(_hero_subtitle)}
 </p>
-{_hero_strip_block}
 </div>
 <div style="position: absolute; top: 12px; right: 14px; z-index: 2; display: flex; align-items: center; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 10px; padding: 7px 12px; gap: 9px;">
-<svg width="28" height="19" viewBox="0 0 3 2" style="border-radius: 3px; flex-shrink: 0;">
+<svg width="40" height="27" viewBox="0 0 3 2" style="border-radius: 3px; flex-shrink: 0;">
 <rect width="1" height="2" x="0" fill="#008751"/>
 <rect width="1" height="2" x="1" fill="#FFFFFF"/>
 <rect width="1" height="2" x="2" fill="#008751"/>
