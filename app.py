@@ -6945,9 +6945,12 @@ display: none !important;
         with _rev_col_edit:
             if st.button("Edit Organizational Credentials", key="nv_edit_onboarding_credentials_btn", use_container_width=True):
                 st.session_state["onboarding_review_mode"] = False
+                st.session_state["onboarding_draft_payload"] = dict(_draft)
+                st.session_state["onboarding_restore_edit_seed"] = True
                 for _k, _v in _draft.items():
                     if _v is not None:
                         st.session_state[f"onboarding_edit_{_k}"] = _v
+                st.session_state["nv_onboarding_seed_nonce"] = int(st.session_state.get("nv_onboarding_seed_nonce") or 0) + 1
                 st.rerun()
         with _rev_col_confirm:
             if st.button("Confirm & Submit", key="nv_confirm_onboarding_submit_btn", use_container_width=True):
@@ -6974,6 +6977,10 @@ display: none !important;
             if _onboard_mode == "Fresh Client Tenant":
                 st.session_state.pop("onboarding_draft_payload", None)
                 st.session_state.pop("_draft_last_saved", None)
+                st.session_state.pop("onboarding_restore_edit_seed", None)
+                st.session_state["nv_onboarding_legal_consent_chk"] = False
+                for _ek in [k for k in list(st.session_state.keys()) if str(k).startswith("onboarding_edit_")]:
+                    st.session_state.pop(_ek, None)
                 st.session_state["onboarding_review_mode"] = False
                 _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
                 _db_clear_working_state("draft::corporate_onboarding")
@@ -7052,7 +7059,10 @@ display: none !important;
                 st.info("No saved incomplete client tenant draft found yet. Enter a slug/email above or fill out the form below.")
             _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
         else:
-            _draft_seed = {}
+            if st.session_state.pop("onboarding_restore_edit_seed", False):
+                _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
+            else:
+                _draft_seed = {}
         _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
         _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
 
@@ -7403,6 +7413,7 @@ display: none !important;
                 _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
                 _db_clear_working_state("draft::corporate_onboarding")
                 _persist_client_working_environment()
+                from legal_compliance import log_legal_consent
                 log_legal_consent(admin_email.strip() or email, org, tenant_id=str(lifecycle_tenant.get("tenant_id") or tenant_slug))
                 st.rerun()
 
