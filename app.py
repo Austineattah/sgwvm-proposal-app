@@ -6181,6 +6181,35 @@ def _render_home() -> None:
                 ).strip(),
                 unsafe_allow_html=True,
             )
+        _slug_bundle = _build_onboarding_slug_summary(tenant_slug)
+        _onboard_recipient = str(
+            st.session_state.get("admin_email")
+            or st.session_state.get("corp_email")
+            or tenant_row.get("admin_email")
+            or ""
+        ).strip()
+        if not st.session_state.get("onboarding_slug_email_sent", False):
+            _sent_ok, _mail_status = _send_onboarding_slugs_email(
+                _onboard_recipient,
+                str(tenant_row.get("full_corporation_name") or st.session_state.get("corp_name") or tenant_slug),
+                tenant_slug,
+                _slug_bundle,
+            )
+            st.session_state["onboarding_slug_email_sent"] = True
+            st.session_state["onboarding_slug_email_status"] = _mail_status
+        _saved_mail_status = str(st.session_state.get("onboarding_slug_email_status") or "Recorded")
+        st.markdown("#### Generated Onboarding Slugs & URLs ? Awaiting Developer Activation")
+        st.caption(
+            f"Dispatch target: {_onboard_recipient or 'Not provided'} | Email status: {_saved_mail_status} | "
+            "Solicited tenders are staged & published separately by the Client Tenant Admin."
+        )
+        for _item in (
+            _slug_bundle["desk_operator"],
+            _slug_bundle["unsolicited_vendors"],
+            _slug_bundle["internal_admin"],
+        ):
+            st.markdown(f"**{_item['label']}** - `{_item['slug']}` (*{_item['status']}*)")
+            st.code(_item["url"], language="text")
         st.caption("Production unsolicited portal URL (available after activation)")
         st.code(vendor_url, language="text")
         if st.button("Return to Onboarding Portal", use_container_width=True):
@@ -7364,7 +7393,9 @@ display: none !important;
                 _onboard_base_slug = str(lifecycle_tenant["slug"])
                 st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
                 st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"
+                st.session_state["onboarded_unsolicited_slug"] = f"{_onboard_base_slug}-unsolicited"
                 st.session_state["onboarded_admin_slug"] = f"{_onboard_base_slug}-admin"
+                st.session_state["onboarding_slug_email_sent"] = False
                 st.session_state["onboarded_tenant_id"] = lifecycle_tenant["tenant_id"]
                 st.session_state["onboarding_submitted"] = True
                 st.session_state.pop("onboarding_draft_payload", None)
@@ -7460,6 +7491,75 @@ def _send_tenant_activation_notification(tenant: Mapping[str, Any]) -> bool:
             tenant_slug,
         )
     return bool(sent)
+
+
+def _build_onboarding_slug_summary(base_slug: str) -> dict[str, dict[str, str]]:
+    clean_base = str(base_slug or "").strip().lower()
+    return {
+        "desk_operator": {
+            "label": "Desk Operator",
+            "slug": f"{clean_base}-desk",
+            "url": _tenant_portal_url("frontdesk", clean_base),
+            "status": "Awaiting Developer Activation",
+        },
+        "unsolicited_vendors": {
+            "label": "Unsolicited Vendors",
+            "slug": f"{clean_base}-unsolicited",
+            "url": _tenant_portal_url("vendor", clean_base, "unsolicited"),
+            "status": "Awaiting Developer Activation",
+        },
+        "internal_admin": {
+            "label": "Internal Admin",
+            "slug": f"{clean_base}-admin",
+            "url": _tenant_portal_url("admin", clean_base),
+            "status": "Awaiting Developer Activation",
+        },
+    }
+
+
+def _send_onboarding_slugs_email(
+    recipient: str,
+    institution_name: str,
+    base_slug: str,
+    slug_bundle: dict[str, dict[str, str]],
+) -> tuple[bool, str]:
+    clean_recipient = str(recipient or "").strip()
+    if not clean_recipient:
+        return False, "No recipient email address available."
+    desk = slug_bundle["desk_operator"]
+    unsolicited = slug_bundle["unsolicited_vendors"]
+    admin = slug_bundle["internal_admin"]
+    subject = f"Onboarding slugs generated (Awaiting Developer Activation): {institution_name}"
+    body = (
+        f"Hello {institution_name},\n\n"
+        "Your onboarding submission has been received and your portal slugs have been generated.\n"
+        "All three onboarding portals below are currently Awaiting Developer Activation:\n\n"
+        f"1. Desk Operator Slug: {desk['slug']} ({desk['status']})\n"
+        f"   URL: {desk['url']}\n"
+        f"2. Unsolicited Vendors Slug: {unsolicited['slug']} ({unsolicited['status']})\n"
+        f"   URL: {unsolicited['url']}\n"
+        f"3. Internal Admin Slug: {admin['slug']} ({admin['status']})\n"
+        f"   URL: {admin['url']}\n\n"
+        "Note: Solicited vendor tenders become active once configured and published by the Client Tenant Admin "
+        "in the Internal Administrative Workspace. Passwords and shared access keys are never sent by email.\n"
+    )
+    try:
+        import notifications
+        result = notifications.send_email_notification(subject, body, clean_recipient)
+        sent = bool(result[0]) if isinstance(result, (tuple, list)) and result else bool(result)
+    except Exception as exc:
+        logging.exception("Onboarding slug notification failed for %s: %s", base_slug, exc)
+        return False, str(exc)
+    try:
+        db.log_tenant_activity(
+            base_slug,
+            "onboarding",
+            "onboarding_slugs_emailed" if sent else "onboarding_slugs_email_pending",
+            f"Dispatched 3 generated slugs to {clean_recipient} (Awaiting Developer Activation).",
+        )
+    except Exception:
+        logging.exception("Could not log onboarding slug email activity for %s.", base_slug)
+    return sent, ("Sent" if sent else "Pending mail transport configuration")
 
 
 def _render_onboarding_developer_helper_panel() -> None:
