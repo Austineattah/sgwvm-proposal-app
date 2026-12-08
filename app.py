@@ -3918,6 +3918,89 @@ def _render_committee_leaderboard(tenant_slug: str) -> None:
                         )
                     if failed_msgs:
                         st.warning("Some summary emails could not be delivered: " + "; ".join(failed_msgs))
+                    all_tenders_button = st.button(
+                        "Email summary of ALL tenders to all participants",
+                        key=_tenant_key(tenant_slug, "committee", "email_all_tenders_btn"),
+                    )
+                    if all_tenders_button:
+                        from src.utils.smtp_handler import send_tender_summary_email
+
+                        all_recipient_emails: list[str] = []
+                        seen_all_emails: set[str] = set()
+                        tender_sections: list[str] = []
+                        awarded_tender_ids: list[str] = []
+
+                        for t_item in all_tenders:
+                            t_id = str(t_item.get("tender_id") or "").strip()
+                            t_title = str(t_item.get("title") or t_id or "Untitled Tender").strip()
+                            t_status = str(t_item.get("publishing_status") or "").strip()
+                            t_criteria = str(t_item.get("selection_criteria") or "").strip() or "Standard evaluation criteria"
+                            t_participants = db.get_tender_participants(tenant_slug, t_id) if t_id else []
+                            t_award = db.get_tender_award(tenant_slug, t_id) if t_id else None
+
+                            for part in t_participants:
+                                p_email = str(part.get("email") or "").strip()
+                                p_key = p_email.casefold()
+                                if p_email and "@" in p_email and p_key not in seen_all_emails:
+                                    seen_all_emails.add(p_key)
+                                    all_recipient_emails.append(p_email)
+
+                            part_lines = [
+                                f"  - {part.get('vendor_name') or 'Participant'} ({part.get('clearance_status') or 'Registered'})"
+                                for part in t_participants
+                            ] or ["  - No registered participants recorded"]
+
+                            if t_award:
+                                if t_id:
+                                    awarded_tender_ids.append(t_id)
+                                outcome_block = (
+                                    f"Selected Winning Company: {t_award.get('winning_vendor_name')} "
+                                    f"({t_award.get('winning_tracking_id')})\n"
+                                    f"Justification for Selection: {t_award.get('justification')}"
+                                )
+                            else:
+                                outcome_block = "Outcome Status: Award Pending / Not Yet Recorded"
+
+                            tender_sections.append(
+                                f"--- Tender: {t_title} ({t_id}) ---\n"
+                                f"Status: {t_status or 'N/A'}\n"
+                                f"Published Selection Criteria: {t_criteria}\n"
+                                f"Participants ({len(t_participants)}):\n" + "\n".join(part_lines) + "\n"
+                                f"{outcome_block}"
+                            )
+
+                        if not all_recipient_emails:
+                            st.warning("No participant email addresses were found across any tenders for this tenant.")
+                        else:
+                            all_subject = f"All Tenders Summary & Award Report ? {tenant_slug}"
+                            all_body = (
+                                f"Tenant: {tenant_slug}\n"
+                                f"Total Tenders Reviewed: {len(all_tenders)}\n"
+                                f"Total Unique Participants Emailed: {len(all_recipient_emails)}\n\n"
+                                + "\n\n".join(tender_sections)
+                                + "\n"
+                            )
+                            all_sent_count = 0
+                            all_failed_msgs: list[str] = []
+                            for addr in all_recipient_emails:
+                                ok, err_msg = send_tender_summary_email(addr, all_subject, all_body)
+                                if ok:
+                                    all_sent_count += 1
+                                else:
+                                    all_failed_msgs.append(f"{addr}: {err_msg}")
+                            if all_sent_count > 0:
+                                for awarded_id in awarded_tender_ids:
+                                    db.mark_tender_summary_sent(
+                                        tenant_slug=tenant_slug,
+                                        tender_id=awarded_id,
+                                        recipients_count=all_sent_count,
+                                        actor=actor_name,
+                                    )
+                                st.success(
+                                    f"All-tenders summary emailed to {all_sent_count} of {len(all_recipient_emails)} participant(s) across {len(all_tenders)} tender(s)."
+                                )
+                            if all_failed_msgs:
+                                st.warning("Some all-tenders summary emails could not be delivered: " + "; ".join(all_failed_msgs))
         else:
             st.info("No participating vendors or scored proposals are available yet for this tender.")
     for proposal, scores in reviewer_details:
