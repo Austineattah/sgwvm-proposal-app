@@ -33,6 +33,7 @@ class OnboardingReviewTests(unittest.TestCase):
                 }.items():
                     next(item for item in app.text_input if item.label == label).set_value(value)
                 next(item for item in app.checkbox if "Review & Verify" in item.label).check()
+                next(item for item in app.checkbox if "NDPA Privacy Notice" in item.label).check()
                 next(item for item in app.button if item.label.startswith("Submit Organizational Node")).click().run()
 
                 self.assertFalse(app.exception)

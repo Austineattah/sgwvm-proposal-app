@@ -6974,7 +6974,7 @@ display: none !important;
             key=_mode_key,
         )
         if _onboard_mode != _prev_mode:
-            if _onboard_mode == "Fresh Client Tenant":
+            if _onboard_mode == "Fresh Client Tenant" and not st.session_state.get("onboarding_restore_edit_seed", False):
                 st.session_state.pop("onboarding_draft_payload", None)
                 st.session_state.pop("_draft_last_saved", None)
                 st.session_state.pop("onboarding_restore_edit_seed", None)
@@ -7060,10 +7060,7 @@ display: none !important;
                 st.info("No saved incomplete client tenant draft found yet. Enter a slug/email above or fill out the form below.")
             _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
         else:
-            if st.session_state.get("onboarding_restore_edit_seed", False):
-                _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
-            else:
-                _draft_seed = {}
+            _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
         _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
         _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
 
