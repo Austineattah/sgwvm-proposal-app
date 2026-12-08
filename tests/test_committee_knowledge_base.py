@@ -156,6 +156,30 @@ _render_executive_knowledge_base()
         )
         self.assertTrue(any(widget.label == "Jump to Slide:" for widget in app.selectbox))
 
+    def test_thirteen_authorities_due_diligence_entry_in_executive_kb(self):
+        key = "🛡️ Technical Due-Diligence Q&A — 13 Authorities"
+        self.assertIn(key, NEXUSVAULT_EXECUTIVE_KB)
+        entry = NEXUSVAULT_EXECUTIVE_KB[key]
+
+        for field in ("category", "audience", "tenant_context", "status_badge", "summary", "documentation", "qa_pairs"):
+            self.assertIn(field, entry)
+
+        authorities = (
+            "AU", "ECOWAS", "CBN", "NITDA", "FIRS", "Galaxy Backbone",
+            "CNA", "NASC", "SGF", "Head of Service", "Chief of Staff",
+            "Permanent Secretary", "State House",
+        )
+        for auth in authorities:
+            self.assertIn(auth, entry["audience"])
+
+        for q_num in range(1, 15):
+            self.assertIn(f"Q{q_num}", entry["documentation"])
+
+        self.assertGreaterEqual(len(entry["qa_pairs"]), 3)
+        for qa in entry["qa_pairs"]:
+            self.assertIn("question", qa)
+            self.assertIn("answer", qa)
+
 
 if __name__ == "__main__":
     unittest.main()

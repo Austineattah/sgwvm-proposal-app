@@ -254,6 +254,53 @@ The **NexusVault Super Intelligence Portal** is an autonomous, enterprise-grade 
 - **Tamper-Evident Audit Trails:** Every AI routing decision, committee score, and status transition is permanently written to immutable activity logs for full regulatory auditability.
 - **High-Throughput Architecture:** Engineered with selective view rendering and index-backed pagination to guarantee sub-second responsiveness under heavy concurrent enterprise workloads.""",
     },
+    "🛡️ Technical Due-Diligence Q&A — 13 Authorities": {
+        "category": "Executive Governance & Technical Due Diligence",
+        "audience": "AU, ECOWAS, CBN, NITDA, FIRS, Galaxy Backbone, CNA, NASC, SGF, Head of Service, Chief of Staff, Permanent Secretary, State House",
+        "tenant_context": "Sovereign Executive Briefing — 13 Authorities",
+        "status_badge": "EXECUTIVE KNOWLEDGE BASE",
+        "summary": "Fourteen technical due-diligence Q&As covering sovereign residency, Remita/TSA, multi-tenant governance, and regional interoperability.",
+        "documentation": """## TECHNICAL DUE-DILIGENCE Q&A — 13 KEY AUTHORITIES
+
+### 1. Digital Infrastructure & Regulatory (NITDA & Galaxy Backbone)
+- **Q1 (Galaxy Backbone & Data Residency):** Cloud-agnostic deployment on Galaxy Backbone sovereign infrastructure with 100% domestic data residency.
+- **Q2 (Agentic AI Privacy):** Tenant-scoped execution with zero public LLM training retention and private VPC routing.
+- **Q3 (NITDA IT Project Clearance & NDPA):** Enforces NDPA consent logging, role-based access gates, session security, and SHA-256 timestamping.
+
+### 2. Monetary & Fiscal Authorities (CBN & FIRS)
+- **Q4 (Remita & TSA Dual-Mode Reconciliation):** Public-sector fees reconcile via Remita / TSA prior to unlocking tracking IDs (`NV-TND-`, `NV-PHY-`); private lodgments follow structured audit trails.
+- **Q5 (TIN & CAC Validation):** Supports real-time RC and TIN checks to flag non-compliant or shell entities before evaluation.
+- **Q6 (Financial Audit & Encryption):** Append-only activity logs, TLS 1.3 in transit, AES-256 at rest, and role separation.
+
+### 3. Legislative & Parliamentary Authorities (CNA & NASC)
+- **Q7 (Multi-Tenant Isolation):** Strict slug/tenant isolation across committees and principals with centralized oversight for the CNA.
+- **Q8 (Deduplication & COI Gates):** Identity-tethered deduplication and document hash checks paired with mandatory COI attestation.
+- **Q9 (Peak Load Responsiveness):** Cached binary reads (`@st.cache_data`), paginated tenant-scoped queries, and session-state routing.
+
+### 4. Executive Leadership & Civil Service (State House, Chief of Staff, SGF/OSGF, Head of Service, Permanent Secretary)
+- **Q10 (Cross-MDA Macro Visibility):** SaaS Master Console and Executive Dossier Summary aggregate throughput and reconciliation totals while isolating raw files.
+- **Q11 (Registry Modernization):** Mirrors civil service routing with automated tracking IDs, AI executive summaries, and PDF/Excel exports.
+- **Q12 (Indigenous IP & Recovery):** Domestic IP ownership avoiding foreign FX licensing, paired with automated snapshot recovery.
+
+### 5. Continental & Regional Bodies (AU & ECOWAS)
+- **Q13 (Cross-Border Onboarding):** International and procurement staging modules support cross-border entities and multi-currency schedules.
+- **Q14 (Multilingual & Locale Staging):** Locale-driven UI and compliance configuration for Anglophone, Francophone, and Lusophone workflows.
+""",
+        "qa_pairs": [
+            {
+                "question": "How does NexusVault handle data residency and Galaxy Backbone deployment?",
+                "answer": "The platform is cloud-agnostic and can be deployed natively on Galaxy Backbone sovereign infrastructure with 100% domestic data residency.",
+            },
+            {
+                "question": "How are Remita/TSA public payments and multi-tenant isolation enforced?",
+                "answer": "Public-sector payments verify against Remita/TSA before unlocking tracking IDs, while strict tenant isolation and COI gates protect committee and agency workflows.",
+            },
+            {
+                "question": "How does NexusVault support cross-border regional bodies like ECOWAS and the AU?",
+                "answer": "International/procurement staging and locale profiles support cross-border contractor onboarding and multilingual workflows across member states.",
+            },
+        ],
+    },
     "📊 Executive Presentation": {
         "category": "Executive Board Presentation",
         "tenant_context": "Sovereign Executive Briefing",
