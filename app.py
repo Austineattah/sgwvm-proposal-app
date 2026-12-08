@@ -186,6 +186,13 @@ except ImportError as exc:
     _DEVELOPER_KB_IMPORT_ERROR: ImportError | None = exc
 else:
     _DEVELOPER_KB_IMPORT_ERROR = None
+try:
+    from src.executive_deck import render_executive_presentation_deck
+except ImportError as exc:
+    render_executive_presentation_deck = None
+    _EXECUTIVE_DECK_IMPORT_ERROR: ImportError | None = exc
+else:
+    _EXECUTIVE_DECK_IMPORT_ERROR = None
 
 try:
     from src.nexus_db_adapter import match_knowledge_base as _match_knowledge_base
@@ -8417,6 +8424,7 @@ def render_developer_console() -> None:
             "Support & Feedback Gateway",
             "Executive Knowledge Base",
             "Tenant UI Slide Deck",
+            "Executive Presentation Deck",
             "SaaS Master Console",
         ],
         key="developer_workspace_section",
@@ -8457,6 +8465,16 @@ def render_developer_console() -> None:
             st.error(f"The Tenant UI Slide Deck is unavailable.{detail}")
         else:
             _render_seminar_training_suite()
+    elif workspace == "Executive Presentation Deck":
+        if render_executive_presentation_deck is None:
+            detail = (
+                f" {_EXECUTIVE_DECK_IMPORT_ERROR}"
+                if _EXECUTIVE_DECK_IMPORT_ERROR is not None
+                else ""
+            )
+            st.error(f"The Executive Presentation Deck is unavailable.{detail}")
+        else:
+            render_executive_presentation_deck()
     elif workspace == "SaaS Master Console":
         if _render_developer_master_console is None:
             detail = (
