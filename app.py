@@ -6978,6 +6978,7 @@ display: none !important;
                 st.session_state.pop("onboarding_draft_payload", None)
                 st.session_state.pop("_draft_last_saved", None)
                 st.session_state.pop("onboarding_restore_edit_seed", None)
+                st.session_state.pop("onboarding_legal_consent_verified", None)
                 st.session_state["nv_onboarding_legal_consent_chk"] = False
                 for _ek in [k for k in list(st.session_state.keys()) if str(k).startswith("onboarding_edit_")]:
                     st.session_state.pop(_ek, None)
@@ -7259,26 +7260,34 @@ display: none !important;
             st.markdown('</div>', unsafe_allow_html=True)
             legal_consent_accepted = st.checkbox(
                 "I have read and agree to the NexusVault Terms of Service and NDPA Privacy Notice (v1.0-2026), and consent to sovereign processing of my submission records.",
-                value=False,
+                value=bool(st.session_state.get("onboarding_legal_consent_verified", False)),
                 key="nv_onboarding_legal_consent_chk",
             )
             submitted = st.form_submit_button(
                 "Submit Organizational Node for Approval and Activation",
                 use_container_width=True,
             )
-            _live_draft_snapshot = {
-                "entity_type": entity_type,
-                "org": corp_name.strip(),
-                "email": corp_email.strip(),
-                "phone": corp_phone.strip(),
-                "address": corp_address.strip(),
-                "admin_email": admin_email.strip(),
-                "custom_title": custom_title_input.strip(),
-                "sub_package": sub_package,
-            }
-            st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
-            _persist_client_working_environment(_live_draft_snapshot)
-    if "legal_consent_accepted" not in locals(): legal_consent_accepted = bool(st.session_state.get("nv_onboarding_legal_consent_chk", False))
+            if submitted:
+                st.session_state["onboarding_legal_consent_verified"] = bool(legal_consent_accepted)
+                _live_draft_snapshot = {
+                    "entity_type": entity_type,
+                    "org": corp_name.strip(),
+                    "email": corp_email.strip(),
+                    "phone": corp_phone.strip(),
+                    "address": corp_address.strip(),
+                    "admin_email": admin_email.strip(),
+                    "custom_title": custom_title_input.strip(),
+                    "sub_package": sub_package,
+                }
+                st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
+                _persist_client_working_environment(_live_draft_snapshot)
+    if "legal_consent_accepted" not in locals():
+        legal_consent_accepted = bool(
+            st.session_state.get("nv_onboarding_legal_consent_chk", False)
+            or st.session_state.get("onboarding_legal_consent_verified", False)
+        )
+    else:
+        legal_consent_accepted = bool(legal_consent_accepted or st.session_state.get("onboarding_legal_consent_verified", False))
     if "entity_type" not in locals(): entity_type = str((st.session_state.get("onboarding_draft_payload") or {}).get("entity_type") or st.session_state.get("entity_type") or "")
     if "admin_email" not in locals(): admin_email = str((st.session_state.get("onboarding_draft_payload") or {}).get("admin_email") or st.session_state.get("admin_email") or "")
     if "custom_title_input" not in locals(): custom_title_input = str((st.session_state.get("onboarding_draft_payload") or {}).get("custom_title") or st.session_state.get("custom_portal_heading") or "")
@@ -7318,6 +7327,7 @@ display: none !important;
                 "sub_package": sub_package,
             }
             st.session_state["onboarding_draft_logo"] = uploaded_logo
+            st.session_state["onboarding_legal_consent_verified"] = bool(legal_consent_accepted)
             st.session_state["onboarding_review_mode"] = True
             st.rerun()
         else:
@@ -7410,6 +7420,7 @@ display: none !important;
                 st.session_state["onboarding_submitted"] = True
                 st.session_state.pop("onboarding_draft_payload", None)
                 st.session_state.pop("_draft_last_saved", None)
+                st.session_state.pop("onboarding_legal_consent_verified", None)
                 _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
                 _db_clear_working_state("draft::corporate_onboarding")
                 _persist_client_working_environment()
