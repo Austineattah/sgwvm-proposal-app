@@ -7060,7 +7060,7 @@ display: none !important;
                 st.info("No saved incomplete client tenant draft found yet. Enter a slug/email above or fill out the form below.")
             _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
         else:
-            if st.session_state.pop("onboarding_restore_edit_seed", False):
+            if st.session_state.get("onboarding_restore_edit_seed", False):
                 _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
             else:
                 _draft_seed = {}
@@ -7143,6 +7143,7 @@ display: none !important;
         with _leg_c2:
             if st.button("Read Terms of Service", key="nv_onboard_tos_btn", use_container_width=True):
                 show_tos_dialog()
+        st.session_state.pop("onboarding_restore_edit_seed", None)
         with st.form("corporate_onboarding_form"):
             st.markdown(
                 f"<div class='section-hdr'>{_step1_title}</div>"
