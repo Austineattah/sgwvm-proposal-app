@@ -440,7 +440,7 @@ def _security_session_identifier() -> str:
 
 
 def _authenticated_actor_context() -> tuple[str, str] | None:
-    if st.session_state.get("dev_authenticated") is True:
+    if _refresh_dev_session_auth():
         return "platform", "platform_admin"
 
     for key in list(st.session_state.keys()):
@@ -646,33 +646,107 @@ def _configured_developer_password() -> str | None:
 def _handle_developer_login() -> None:
     if not _guard_session_interaction():
         return
+    stage = st.session_state.get("dev_auth_stage", "password")
+    username = str(st.session_state.get("dev_username_input", "platform_dev")).strip() or "platform_dev"
+    if stage == "mfa":
+        code_val = str(st.session_state.get("dev_mfa_code_input", "")).strip()
+        st.session_state["dev_mfa_code_input"] = ""
+        rec = db.get_dev_auth_record(username)
+        if not rec:
+            st.session_state["dev_login_feedback"] = "invalid"
+            return
+        lu = rec.get("locked_until")
+        if lu and float(lu) > time.time():
+            st.session_state["dev_login_feedback"] = "locked"
+            return
+        verified = False
+        cid = st.session_state.get("dev_mfa_challenge_id")
+        if cid and db.verify_dev_challenge(str(cid), rec["dev_id"], code_val):
+            verified = True
+        elif db.consume_dev_recovery_code(rec["dev_id"], code_val):
+            verified = True
+        elif int(rec.get("totp_enabled") or 0) == 1 and db.verify_and_consume_dev_totp(rec["dev_id"], str(rec.get("totp_secret_encrypted") or ""), code_val):
+            verified = True
+        if verified:
+            st.session_state["dev_authenticated"] = True
+            st.session_state["dev_auth_user"] = username
+            st.session_state["dev_auth_expires_at"] = time.time() + _DEV_SESSION_TTL_SECONDS
+            st.session_state.pop("dev_auth_stage", None)
+            st.session_state.pop("dev_mfa_challenge_id", None)
+            st.session_state["dev_login_feedback"] = "success"
+            db.log_dev_audit(rec["dev_id"], "MFA_SUCCESS", username)
+        else:
+            st.session_state["dev_login_feedback"] = _record_dev_auth_failure(username, "mfa_failed")
+        return
     submitted_password = str(st.session_state.get("dev_password_input", "")).strip()
     st.session_state["dev_password_input"] = ""
     configured_password = _configured_developer_password()
-    authenticated = bool(
-        submitted_password and configured_password
-    ) and hmac.compare_digest(
-        submitted_password.encode("utf-8"), configured_password.encode("utf-8")
-    )
+    rec = db.get_dev_auth_record(username)
+    if rec and rec.get("locked_until") and float(rec["locked_until"]) > time.time():
+        st.session_state["dev_login_feedback"] = "locked"
+        return
+    pw_ok = bool(submitted_password and configured_password) and hmac.compare_digest(submitted_password.encode("utf-8"), configured_password.encode("utf-8"))
+    if rec and str(rec.get("secret_hash") or "").startswith("pbkdf2_sha256$"):
+        pw_ok = pw_ok and db._verify_role_gate_password(submitted_password, rec["secret_hash"])
     try:
-        db.log_security_audit_event(
-            "platform",
-            "platform_admin",
-            "LOGIN_SUCCESS" if authenticated else "LOGIN_FAILED",
-            {"authentication_method": "developer_password"},
-            _security_session_identifier(),
-        )
+        db.log_security_audit_event("platform", "platform_admin", "LOGIN_SUCCESS" if pw_ok else "LOGIN_FAILED", {"authentication_method": "developer_password_step1", "username": username}, _security_session_identifier())
     except Exception:
         logging.exception("Could not record a developer login attempt.")
         st.session_state.pop("dev_authenticated", None)
         st.session_state["dev_login_feedback"] = "audit_error"
         return
-    if authenticated:
-        st.session_state["dev_authenticated"] = True
-        st.session_state["dev_login_feedback"] = "success"
+    if pw_ok:
+        if rec and int(rec.get("totp_enabled") or 0) == 1:
+            st.session_state["dev_auth_stage"] = "mfa"
+            st.session_state["dev_auth_user"] = username
+            st.session_state["dev_login_feedback"] = "mfa_required"
+        else:
+            st.session_state["dev_authenticated"] = True
+            st.session_state["dev_auth_user"] = username
+            st.session_state["dev_auth_expires_at"] = time.time() + _DEV_SESSION_TTL_SECONDS
+            st.session_state["dev_login_feedback"] = "success"
+            db.log_dev_audit((rec or {}).get("dev_id"), "PASSWORD_LOGIN_SUCCESS", username)
     else:
         st.session_state.pop("dev_authenticated", None)
-        st.session_state["dev_login_feedback"] = "invalid"
+        st.session_state["dev_login_feedback"] = _record_dev_auth_failure(username, "password_failed")
+
+
+_DEV_SESSION_TTL_SECONDS = 1800
+_DEV_MAX_FAILED_ATTEMPTS = 5
+_DEV_LOCKOUT_SECONDS = 300
+
+def _lock_dev_console_session(reason: str = "manual_lock") -> None:
+    st.session_state.pop("dev_authenticated", None)
+    st.session_state.pop("dev_auth_expires_at", None)
+    st.session_state.pop("dev_mfa_pending", None)
+    st.session_state.pop("dev_mfa_challenge_id", None)
+    try:
+        db.log_dev_audit(st.session_state.get("dev_auth_user"), "CONSOLE_LOCKED", reason)
+    except Exception:
+        logging.exception("Failed to record developer console lock.")
+
+def _refresh_dev_session_auth() -> bool:
+    if st.session_state.get("dev_authenticated") is not True:
+        return False
+    exp = st.session_state.get("dev_auth_expires_at")
+    if not isinstance(exp, (int, float)) or time.time() >= float(exp):
+        _lock_dev_console_session("session_expired")
+        return False
+    st.session_state["dev_auth_expires_at"] = time.time() + _DEV_SESSION_TTL_SECONDS
+    return True
+
+def _record_dev_auth_failure(username: str, reason: str) -> str:
+    rec = db.get_dev_auth_record(username) if username else None
+    attempts = int((rec or {}).get("failed_attempts") or 0) + 1
+    locked_until = None
+    if attempts >= _DEV_MAX_FAILED_ATTEMPTS:
+        locked_until = time.time() + _DEV_LOCKOUT_SECONDS
+        attempts = 0
+    if rec:
+        with db.get_connection() as conn:
+            conn.execute("UPDATE dev_console_auth SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE dev_id = ?", (attempts, str(locked_until) if locked_until else None, db._dev_now_iso(), rec["dev_id"]))
+    db.log_dev_audit((rec or {}).get("dev_id"), "AUTH_FAILURE", f"{username}:{reason}")
+    return "locked" if locked_until else "invalid"
 
 
 def _configured_tenant_access_key(tier: str) -> str | None:
@@ -8433,7 +8507,7 @@ def _render_platform_support_feedback() -> None:
             st.markdown(f"**Inquiry:**\n\n> {ticket['message']}")
             if ticket["response"]:
                 st.info(ticket["response"])
-            elif st.session_state.get("dev_authenticated") is True:
+            elif _refresh_dev_session_auth():
                 reply = st.text_area(
                     "Executive response",
                     key=f"platform_support_reply_{ticket['ticket_id']}",
@@ -8493,10 +8567,53 @@ def _render_executive_knowledge_base() -> None:
                 st.markdown(qa["answer"])
 
 
+
+def _render_dev_totp_enrollment_section() -> None:
+    import secrets
+    from src.utils import dev_2fa as mfa
+    st.divider()
+    st.markdown("### Two-Factor Authentication (TOTP & Recovery Codes)")
+    user = str(st.session_state.get("dev_auth_user") or "platform_dev").strip().lower() or "platform_dev"
+    rec = db.get_dev_auth_record(user)
+    st.caption(f"Account: `{user}` | TOTP: `{'Enabled' if (rec and int(rec.get('totp_enabled') or 0) == 1) else 'Not Enabled'}`")
+    if st.button("Generate New TOTP Secret", key="dev_totp_gen_btn"):
+        st.session_state["dev_pending_totp_secret"] = mfa.generate_totp_secret()
+        st.session_state["dev_pending_totp_user"] = user
+        st.session_state.pop("dev_latest_recovery_codes", None)
+        st.rerun()
+    sec = str(st.session_state.get("dev_pending_totp_secret") or "").strip()
+    if sec and st.session_state.get("dev_pending_totp_user") == user:
+        st.text_input("otpauth URI", value=mfa.build_totp_uri(user, sec), key="dev_totp_uri_txt")
+        st.code(sec, language="text")
+        code_in = st.text_input("6-Digit Verification Code", max_chars=8, key="dev_totp_verify_in")
+        if st.button("Verify & Enable TOTP", key="dev_totp_enable_btn"):
+            ok, step = mfa.verify_totp_code(sec, code_in)
+            if not ok or step is None:
+                st.error("Invalid TOTP code. Check authenticator code and clock sync.")
+            else:
+                pw_seed = _configured_developer_password() or secrets.token_urlsafe(24)
+                sh = (rec or {}).get("secret_hash") or db._hash_role_gate_password(pw_seed)
+                did = db.upsert_dev_auth_account(user, sh, sec, dev_id=(rec or {}).get("dev_id"))
+                codes = db.enable_dev_totp_and_codes(did, recovery_count=8)
+                with db.get_connection() as conn:
+                    conn.execute("UPDATE dev_console_auth SET last_totp_timestep = ? WHERE dev_id = ?", (step, did))
+                db.log_dev_audit(did, "TOTP_ENROLLED", user)
+                st.session_state["dev_latest_recovery_codes"] = codes
+                for k in ("dev_pending_totp_secret", "dev_pending_totp_user", "dev_totp_verify_in"):
+                    st.session_state.pop(k, None)
+                st.rerun()
+    shown = st.session_state.get("dev_latest_recovery_codes")
+    if isinstance(shown, list) and shown:
+        st.warning("Save these one-time recovery codes now. Shown only once.")
+        st.code("\n".join(shown), language="text")
+        if st.button("I Have Saved These Recovery Codes", key="dev_ack_codes_btn"):
+            st.session_state.pop("dev_latest_recovery_codes", None)
+            st.rerun()
+
 def render_developer_console() -> None:
     if not _guard_session_interaction():
         st.rerun()
-    if st.session_state.get("dev_authenticated") is not True:
+    if not _refresh_dev_session_auth():
         st.error("Developer authentication is required.")
         return
 
@@ -8514,6 +8631,7 @@ def render_developer_console() -> None:
     )
     if workspace == "Developer Console":
         _render_platform_developer_console()
+        _render_dev_totp_enrollment_section()
         st.divider()
         if render_report_export_widget is None:
             detail = (
@@ -8625,22 +8743,35 @@ if st.query_params.get("mode") == "dev" and _raw_portal is None:
 
     st.markdown("## NexusVault Developer Authentication")
     with st.container():
-        st.text_input(
-            "Enter Developer Grant Password",
-            type="password",
-            key="dev_password_input",
-        )
-        st.button("Authenticate", on_click=_handle_developer_login)
+        if st.session_state.get("dev_auth_stage") != "mfa":
+            st.text_input("Developer Username", value="platform_dev", key="dev_username_input")
+            st.text_input("Enter Developer Grant Password", type="password", key="dev_password_input")
+            st.button("Authenticate", on_click=_handle_developer_login)
+        else:
+            st.info("Step 2: Enter your 6-digit TOTP code, one-time recovery code, or challenge code.")
+            st.text_input("MFA / Recovery / Challenge Code", type="password", key="dev_mfa_code_input")
+            st.button("Verify Second Factor", on_click=_handle_developer_login)
+            if st.button("Back to Password", key="dev_mfa_back_btn"):
+                st.session_state.pop("dev_auth_stage", None)
+                st.session_state.pop("dev_mfa_challenge_id", None)
+                st.rerun()
 
     feedback = st.session_state.pop("dev_login_feedback", None)
     if feedback == "success":
         st.success("Developer access granted.")
+    elif feedback == "mfa_required":
+        st.info("Second-factor verification required to complete sign-in.")
+    elif feedback == "locked":
+        st.error("Developer authentication temporarily locked due to repeated failed attempts.")
     elif feedback == "audit_error":
         st.error("Developer access could not be verified and recorded.")
     elif feedback == "invalid":
         st.error("Invalid developer credentials.")
 
-    if st.session_state.get("dev_authenticated", False):
+    if _refresh_dev_session_auth():
+        if st.button("Lock Console", key="dev_lock_console_btn"):
+            _lock_dev_console_session("manual_lock")
+            st.rerun()
         render_developer_console()
         st.stop()
     else:
@@ -8649,7 +8780,12 @@ if st.query_params.get("mode") == "dev" and _raw_portal is None:
 else:
     for key in (
         "dev_authenticated",
+        "dev_auth_expires_at",
+        "dev_auth_stage",
+        "dev_auth_user",
+        "dev_mfa_challenge_id",
         "dev_password_input",
+        "dev_mfa_code_input",
         "dev_grant_input",
         "dev_login_feedback",
     ):

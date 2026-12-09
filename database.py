@@ -1545,6 +1545,7 @@ def init_db() -> None:
             connection.execute(statement)
         _migrate_database_schema(connection)
         _ensure_tenant_role_gates_table(connection)
+        _ensure_dev_console_auth_tables(connection)
         _verify_schema(connection)
         if not vendors_table_exists:
             _backfill_solicited_vendors(connection)
@@ -1616,6 +1617,103 @@ def _ensure_tenant_role_gates_table(connection: Any) -> None:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_tenant_role_gates_slug ON tenant_role_gates(role_slug)"
     )
+def _ensure_dev_console_auth_tables(connection: Any) -> None:
+    for ddl in (
+        """CREATE TABLE IF NOT EXISTS dev_console_auth (dev_id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, secret_hash TEXT NOT NULL, totp_secret_encrypted TEXT NOT NULL, totp_enabled INTEGER NOT NULL DEFAULT 0, last_totp_timestep INTEGER, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT, updated_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS dev_console_recovery_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, dev_id TEXT NOT NULL REFERENCES dev_console_auth(dev_id) ON DELETE CASCADE, code_hash TEXT NOT NULL, used_at TEXT)""",
+        """CREATE TABLE IF NOT EXISTS dev_console_challenges (challenge_id TEXT PRIMARY KEY, dev_id TEXT NOT NULL REFERENCES dev_console_auth(dev_id) ON DELETE CASCADE, channel TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, consumed_at TEXT)""",
+        """CREATE TABLE IF NOT EXISTS dev_console_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, dev_id TEXT, event_type TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL)""",
+    ):
+        connection.execute(ddl)
+
+from datetime import datetime, timezone
+import uuid
+from src.utils.dev_2fa import generate_recovery_codes, hash_token_code, verify_token_hash, verify_totp_code
+
+def _dev_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+def log_dev_audit(dev_id: str | None, event_type: str, detail: str) -> None:
+    with get_connection() as conn:
+        conn.execute('INSERT INTO dev_console_audit (dev_id, event_type, detail, created_at) VALUES (?, ?, ?, ?)', (dev_id, _required_text(event_type, 'event_type'), str(detail or ''), _dev_now_iso()))
+
+def get_dev_auth_record(username: str) -> dict[str, Any] | None:
+    uname = _required_text(username, 'username').lower()
+    with get_connection() as conn:
+        row = conn.execute('SELECT * FROM dev_console_auth WHERE lower(username) = ?', (uname,)).fetchone()
+    return dict(row) if row is not None else None
+
+def upsert_dev_auth_account(username: str, secret_hash: str, totp_secret_encrypted: str, dev_id: str | None = None) -> str:
+    uname = _required_text(username, 'username').lower()
+    existing = get_dev_auth_record(uname)
+    did = existing['dev_id'] if existing else (_required_text(dev_id, 'dev_id') if dev_id else str(uuid.uuid4()))
+    now = _dev_now_iso()
+    with get_connection() as conn:
+        if existing:
+            conn.execute('UPDATE dev_console_auth SET secret_hash = ?, totp_secret_encrypted = ?, updated_at = ? WHERE dev_id = ?', (_required_text(secret_hash, 'secret_hash'), _required_text(totp_secret_encrypted, 'totp_secret_encrypted'), now, did))
+        else:
+            conn.execute('INSERT INTO dev_console_auth (dev_id, username, secret_hash, totp_secret_encrypted, totp_enabled, last_totp_timestep, failed_attempts, locked_until, updated_at) VALUES (?, ?, ?, ?, 0, NULL, 0, NULL, ?)', (did, uname, _required_text(secret_hash, 'secret_hash'), _required_text(totp_secret_encrypted, 'totp_secret_encrypted'), now))
+    return did
+
+def enable_dev_totp_and_codes(dev_id: str, recovery_count: int = 8) -> list[str]:
+    did = _required_text(dev_id, 'dev_id')
+    plain_codes = generate_recovery_codes(recovery_count)
+    now = _dev_now_iso()
+    with get_connection() as conn:
+        conn.execute('UPDATE dev_console_auth SET totp_enabled = 1, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE dev_id = ?', (now, did))
+        conn.execute('DELETE FROM dev_console_recovery_codes WHERE dev_id = ?', (did,))
+        for code in plain_codes:
+            conn.execute('INSERT INTO dev_console_recovery_codes (dev_id, code_hash, used_at) VALUES (?, ?, NULL)', (did, hash_token_code(code)))
+    return plain_codes
+
+def verify_and_consume_dev_totp(dev_id: str, secret: str, candidate_code: str, window: int = 1) -> bool:
+    did = _required_text(dev_id, 'dev_id')
+    with get_connection() as conn:
+        row = conn.execute('SELECT last_totp_timestep FROM dev_console_auth WHERE dev_id = ?', (did,)).fetchone()
+        last_step = row['last_totp_timestep'] if row is not None else None
+        ok, used_step = verify_totp_code(secret, candidate_code, last_timestep=last_step, window=window)
+        if not ok or used_step is None:
+            return False
+        conn.execute('UPDATE dev_console_auth SET last_totp_timestep = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE dev_id = ?', (used_step, _dev_now_iso(), did))
+    return True
+
+def consume_dev_recovery_code(dev_id: str, raw_code: str) -> bool:
+    did = _required_text(dev_id, 'dev_id')
+    if not raw_code or not str(raw_code).strip():
+        return False
+    with get_connection() as conn:
+        rows = conn.execute('SELECT id, code_hash FROM dev_console_recovery_codes WHERE dev_id = ? AND used_at IS NULL', (did,)).fetchall()
+        for r in rows:
+            if verify_token_hash(raw_code, r['code_hash']):
+                conn.execute('UPDATE dev_console_recovery_codes SET used_at = ? WHERE id = ?', (_dev_now_iso(), r['id']))
+                conn.execute('UPDATE dev_console_auth SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE dev_id = ?', (_dev_now_iso(), did))
+                return True
+    return False
+
+def create_dev_challenge(dev_id: str, channel: str, code_hash: str, ttl_seconds: int = 300) -> str:
+    did = _required_text(dev_id, 'dev_id')
+    cid = str(uuid.uuid4())
+    expires = datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() + max(30, int(ttl_seconds)), tz=timezone.utc).isoformat()
+    with get_connection() as conn:
+        conn.execute('INSERT INTO dev_console_challenges (challenge_id, dev_id, channel, code_hash, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, NULL)', (cid, did, _required_text(channel, 'channel'), _required_text(code_hash, 'code_hash'), expires))
+    return cid
+
+def verify_dev_challenge(challenge_id: str, dev_id: str, raw_code: str) -> bool:
+    cid = _required_text(challenge_id, 'challenge_id')
+    did = _required_text(dev_id, 'dev_id')
+    now_ts = datetime.now(timezone.utc).timestamp()
+    with get_connection() as conn:
+        row = conn.execute('SELECT code_hash, expires_at, consumed_at FROM dev_console_challenges WHERE challenge_id = ? AND dev_id = ?', (cid, did)).fetchone()
+        if row is None or row['consumed_at'] is not None:
+            return False
+        try:
+            exp_ts = datetime.fromisoformat(row['expires_at']).timestamp()
+        except ValueError:
+            return False
+        if now_ts > exp_ts or not verify_token_hash(raw_code, row['code_hash']):
+            return False
+        conn.execute('UPDATE dev_console_challenges SET consumed_at = ? WHERE challenge_id = ?', (_dev_now_iso(), cid))
+    return True
 
 
 def _required_text(value: Any, field_name: str) -> str:
