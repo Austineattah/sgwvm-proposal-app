@@ -7528,6 +7528,9 @@ display: none !important;
                         or "en"
                     ).strip().lower() or "en"
                 )
+                _confirm_similar_name = bool(
+                    st.session_state.get("confirm_similar_tenant_name", False)
+                )
                 db.create_tenant_onboarding(
                     {
                         "tenant_slug": tenant_slug,
@@ -7540,6 +7543,7 @@ display: none !important;
                         "country_code": _onboard_country_code,
                         "currency_code": _onboard_currency_code,
                         "language_code": _onboard_language_code,
+                        "confirm_similar_name": _confirm_similar_name,
                     }
                 )
                 lifecycle_database = NexusDatabaseAdapter()
@@ -7558,8 +7562,20 @@ display: none !important;
                             "Could not remove the unregistered logo for tenant %s.",
                             tenant_slug,
                         )
-                st.error(f"Tenant onboarding failed: {exc}")
+                _err_msg = str(exc)
+                if "Similar organization name(s) found:" in _err_msg:
+                    st.session_state["similar_name_warning_msg"] = _err_msg
+                    st.warning(_err_msg)
+                    st.checkbox(
+                        "I confirm this is a distinct organization and want to proceed.",
+                        key="confirm_similar_tenant_name",
+                    )
+                else:
+                    st.session_state.pop("similar_name_warning_msg", None)
+                    st.error(f"Tenant onboarding failed: {exc}")
             else:
+                st.session_state.pop("confirm_similar_tenant_name", None)
+                st.session_state.pop("similar_name_warning_msg", None)
                 st.session_state["current_client_id"] = client_id
                 st.session_state["entity_type"] = entity_type
                 st.session_state["corp_name"] = org

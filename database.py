@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from collections.abc import Mapping
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -1561,6 +1561,13 @@ def init_db() -> None:
             local_engine.dispose()
     else:
         Base.metadata.create_all(target)
+    global _RUNNING_PENDING_PURGE
+    if not _RUNNING_PENDING_PURGE:
+        _RUNNING_PENDING_PURGE = True
+        try:
+            purge_expired_pending_tenants(max_age_days=14)
+        finally:
+            _RUNNING_PENDING_PURGE = False
 
 
 
@@ -5037,6 +5044,22 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
     with get_connection() as connection:
         try:
             connection.execute("BEGIN IMMEDIATE")
+            name_eval = evaluate_tenant_name_candidates(
+                connection,
+                tenant_slug,
+                organization_name,
+            )
+            if name_eval["has_hard_block"]:
+                if name_eval["exact_slug_conflict"]:
+                    raise ValueError(f"Tenant slug '{tenant_slug}' is already registered.")
+                matched = name_eval["exact_name_matches"][0]["full_corporation_name"]
+                raise ValueError(f"An organization matching '{organization_name}' already exists ('{matched}').")
+            if name_eval["similar_name_matches"] and not bool(onboarding_data.get("confirm_similar_name")):
+                similar_labels = ", ".join(
+                    f"{m['full_corporation_name']} ({m['tenant_slug']})"
+                    for m in name_eval["similar_name_matches"]
+                )
+                raise ValueError(f"Similar organization name(s) found: {similar_labels}. Confirm to proceed.")
             connection.execute(
                 """
                 INSERT INTO tenants (
@@ -5478,6 +5501,165 @@ def get_tenant_activation_contact(tenant_slug: str) -> dict[str, str] | None:
 def delete_tenant(tenant_slug: str) -> bool:
     """Compatibility alias that moves a tenant to the recycle bin."""
     return soft_delete_tenant(tenant_slug)
+
+
+def _normalize_tenant_org_name(name: str) -> str:
+    cleaned = "".join(ch.lower() if ch.isalnum() or ch.isspace() else " " for ch in str(name or ""))
+    tokens = [tok for tok in cleaned.split() if tok not in {"ltd", "limited", "plc", "inc", "llc", "corp", "corporation", "co"}]
+    return " ".join(tokens)
+
+
+def evaluate_tenant_name_candidates(
+    connection: sqlite3.Connection,
+    tenant_slug: str,
+    full_corporation_name: str,
+    similarity_threshold: float = 0.78,
+) -> dict[str, Any]:
+    """Classify exact collisions (hard block) vs. similar names (soft warning)."""
+    normalized_slug = str(tenant_slug or "").strip().lower()
+    norm_candidate = _normalize_tenant_org_name(full_corporation_name)
+    candidate_tokens = set(norm_candidate.split())
+
+    slug_row = connection.execute(
+        "SELECT tenant_slug, full_corporation_name, status FROM tenants WHERE tenant_slug = ?",
+        (normalized_slug,),
+    ).fetchone()
+    exact_slug_conflict = dict(slug_row) if slug_row is not None else None
+
+    rows = connection.execute(
+        """
+        SELECT tenant_slug, full_corporation_name, status
+        FROM tenants
+        WHERE is_deleted = 0
+          AND UPPER(TRIM(COALESCE(status, ''))) IN ('ACTIVE', 'PENDING ACTIVATION', 'PENDING')
+        """
+    ).fetchall()
+
+    exact_name_matches: list[dict[str, str]] = []
+    similar_name_matches: list[dict[str, Any]] = []
+
+    for row in rows:
+        existing_name = str(row["full_corporation_name"] or "").strip()
+        norm_existing = _normalize_tenant_org_name(existing_name)
+        if not norm_candidate or not norm_existing:
+            continue
+        if norm_existing == norm_candidate:
+            exact_name_matches.append(
+                {
+                    "tenant_slug": str(row["tenant_slug"]),
+                    "full_corporation_name": existing_name,
+                    "status": str(row["status"] or ""),
+                }
+            )
+            continue
+        existing_tokens = set(norm_existing.split())
+        token_overlap = (
+            len(candidate_tokens & existing_tokens) / max(1, min(len(candidate_tokens), len(existing_tokens)))
+            if candidate_tokens and existing_tokens
+            else 0.0
+        )
+        score = max(token_overlap, 1.0 if (norm_candidate in norm_existing or norm_existing in norm_candidate) else 0.0)
+        if score >= similarity_threshold:
+            similar_name_matches.append(
+                {
+                    "tenant_slug": str(row["tenant_slug"]),
+                    "full_corporation_name": existing_name,
+                    "status": str(row["status"] or ""),
+                    "similarity": round(score, 2),
+                }
+            )
+
+    return {
+        "exact_slug_conflict": exact_slug_conflict,
+        "exact_name_matches": exact_name_matches,
+        "similar_name_matches": similar_name_matches,
+        "has_hard_block": bool(exact_slug_conflict or exact_name_matches),
+    }
+
+
+_RUNNING_PENDING_PURGE = False
+
+
+def purge_expired_pending_tenants(max_age_days: int = 14) -> list[str]:
+    """Purge unactivated pending onboarding rows older than max_age_days without live records."""
+    if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 1:
+        raise ValueError("max_age_days must be a positive integer.")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    purged_slugs: list[str] = []
+    global _RUNNING_PENDING_PURGE
+    if not _RUNNING_PENDING_PURGE:
+        _RUNNING_PENDING_PURGE = True
+        try:
+            init_db()
+        finally:
+            _RUNNING_PENDING_PURGE = False
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        candidates = connection.execute(
+            """
+            SELECT t.tenant_slug, c.created_at
+            FROM tenants t
+            JOIN tenant_onboarding_contacts c ON c.tenant_slug = t.tenant_slug
+            WHERE t.is_deleted = 0
+              AND t.activated_at IS NULL
+              AND UPPER(TRIM(COALESCE(t.status, ''))) IN ('PENDING', 'PENDING ACTIVATION')
+            """
+        ).fetchall()
+
+        for row in candidates:
+            raw_created = str(row["created_at"] or "").strip()
+            if not raw_created:
+                continue
+            try:
+                created_dt = datetime.fromisoformat(raw_created.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+            else:
+                created_dt = created_dt.astimezone(timezone.utc)
+            if created_dt > cutoff:
+                continue
+
+            slug = str(row["tenant_slug"])
+            has_live_data = False
+            for tbl in (
+                "physical_proposals",
+                "unsolicited_proposals",
+                "tenant_tenders",
+                "tenant_corporate_lodgments",
+                "tenant_payment_verifications",
+            ):
+                found = connection.execute(
+                    f"SELECT 1 FROM {tbl} WHERE tenant_slug = ? LIMIT 1",
+                    (slug,),
+                ).fetchone()
+                if found is not None:
+                    has_live_data = True
+                    break
+            if has_live_data:
+                continue
+
+            _insert_tenant_activity(
+                connection,
+                slug,
+                "pending_onboarding_expired_purged",
+                f"Unactivated pending registration expired after {max_age_days} days and was removed.",
+                "system_ttl",
+            )
+            for child_tbl in (
+                "tenant_onboarding_contacts",
+                "tenant_gateway_configs",
+                "tenant_role_gates",
+                "tenant_auth_lockouts",
+                "tenant_legacy_audit_logs",
+            ):
+                connection.execute(f"DELETE FROM {child_tbl} WHERE tenant_slug = ?", (slug,))
+            connection.execute("DELETE FROM tenants WHERE tenant_slug = ?", (slug,))
+            purged_slugs.append(slug)
+
+    return purged_slugs
 
 
 def log_admin_access(tenant_slug: str, action: str, actor: str) -> int:
