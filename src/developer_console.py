@@ -10,15 +10,27 @@ import time
 
 import streamlit as st
 
-try:
-    from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
-    from src.kb_presentation import render_executive_document
-except ImportError as exc:
-    NEXUSVAULT_EXECUTIVE_KB = {}
-    render_executive_document = None
-    _KNOWLEDGE_BASE_IMPORT_ERROR: ImportError | None = exc
-else:
-    _KNOWLEDGE_BASE_IMPORT_ERROR = None
+NEXUSVAULT_EXECUTIVE_KB = {}
+render_executive_document = None
+_KNOWLEDGE_BASE_IMPORT_ERROR: ImportError | None = None
+_knowledge_base_loaded = False
+
+
+def _load_knowledge_base():
+    global NEXUSVAULT_EXECUTIVE_KB, render_executive_document
+    global _KNOWLEDGE_BASE_IMPORT_ERROR, _knowledge_base_loaded
+    if _knowledge_base_loaded:
+        return
+    try:
+        from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
+        from src.kb_presentation import render_executive_document
+    except ImportError as exc:
+        NEXUSVAULT_EXECUTIVE_KB = {}
+        render_executive_document = None
+        _KNOWLEDGE_BASE_IMPORT_ERROR = exc
+    else:
+        _KNOWLEDGE_BASE_IMPORT_ERROR = None
+    _knowledge_base_loaded = True
 
 try:
     from src.nexus_db_adapter import (
@@ -138,6 +150,7 @@ def render_developer_console(*, get_tickets=None, respond_to_ticket=None):
             )
 
     with tab_seminar:
+        _load_knowledge_base()
         if _KNOWLEDGE_BASE_IMPORT_ERROR is not None:
             st.error(
                 "The Executive Knowledge Base is unavailable: "
@@ -257,6 +270,7 @@ def render_tenant_feedback_tab(
 
 
 def render_seminar_training_suite():
+    _load_knowledge_base()
     st.markdown("### 🎓 Executive Seminar Training & Client Tenant UI Simulator")
     st.markdown(
         "Project this interactive training suite during live executive briefings to walk through "

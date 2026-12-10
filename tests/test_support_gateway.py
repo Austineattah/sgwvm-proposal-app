@@ -25,6 +25,14 @@ node = next(
     if isinstance(node, ast.FunctionDef) and node.name == "render_developer_console"
 )
 _guard_session_interaction = lambda: True
+_refresh_dev_session_auth = lambda: st.session_state.get("dev_authenticated") is True
+_render_dev_totp_enrollment_section = lambda: None
+_load_report_exporter = lambda: None
+_load_pdf_exporter = lambda: None
+_load_developer_ui = lambda: None
+_load_developer_kb = lambda: None
+_load_executive_deck = lambda: None
+_load_master_console = lambda: None
 _render_platform_developer_console = lambda: st.write("platform operations")
 _render_platform_support_feedback = lambda: st.write("support feedback")
 _render_executive_knowledge_base = lambda: st.write("executive knowledge base")
@@ -58,6 +66,9 @@ render_developer_console()
         self.assertTrue(any("support feedback" in item.value for item in app.markdown))
         self.assertFalse(any("platform operations" in item.value for item in app.markdown))
         self.assertFalse(any("global report exporter" in item.value for item in app.markdown))
+        workspace.set_value("Executive Knowledge Base").run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("executive knowledge base" in item.value for item in app.markdown))
 
         unauthorized = AppTest.from_string(
             "import streamlit as st\n"

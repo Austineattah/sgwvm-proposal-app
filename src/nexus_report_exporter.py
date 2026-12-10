@@ -9,7 +9,6 @@ import logging
 import sqlite3
 from collections.abc import Mapping
 
-import pandas as pd
 import streamlit as st
 
 from database import get_connection, init_db
@@ -65,6 +64,7 @@ def generate_executive_excel_report(tenant_slug: str | None = None) -> bytes:
     Platform administrators may request global or tenant-scoped reports.
     Tenant executives may export only their own tenant's report.
     """
+    import pandas as pd
     report_scope = _authorized_report_scope(tenant_slug)
     output = io.BytesIO()
     scope_clause = " WHERE tenant_slug = ?" if report_scope is not None else ""

@@ -5,10 +5,9 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from io import BytesIO
+from typing import Any
 
-import pandas as pd
 import streamlit as st
-from fpdf import FPDF
 
 from database import get_connection, init_db
 
@@ -76,7 +75,7 @@ def _pdf_text(value: object) -> str:
     return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
-def _write_table(pdf: FPDF, frame: pd.DataFrame, columns: list[str]) -> None:
+def _write_table(pdf: Any, frame: Any, columns: list[str]) -> None:
     if frame.empty:
         pdf.set_font("Helvetica", size=10)
         pdf.cell(0, 8, "No records for this period.", new_x="LMARGIN", new_y="NEXT")
@@ -102,6 +101,8 @@ def generate_executive_pdf_briefing(tenant_slug: str | None = None) -> bytes:
     Audit severities are classified from action_type because the tenant audit
     schema does not store a separate severity field.
     """
+    import pandas as pd
+    from fpdf import FPDF
     report_scope = _authorized_report_scope(tenant_slug)
     scope_clause = " WHERE tenant_slug = ?" if report_scope is not None else ""
     scope_params: tuple[str, ...] = (report_scope,) if report_scope is not None else ()

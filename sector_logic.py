@@ -25,10 +25,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-import requests
 import qrcode
 import streamlit as st
-from cryptography.fernet import Fernet, InvalidToken
 from streamlit.errors import StreamlitSecretNotFoundError
 
 import database as db
@@ -520,6 +518,8 @@ def _verify_paystack_payment(
         )
         return None
 
+    import requests
+
     try:
         response = requests.get(
             f"{PAYSTACK_VERIFY_URL}/{quote(payment_reference, safe='')}",
@@ -691,6 +691,8 @@ def _get_encryption_key() -> bytes | None:
     if not isinstance(value, str) or not value.strip():
         return None
 
+    from cryptography.fernet import Fernet
+
     try:
         key = value.strip().encode("ascii")
         Fernet(key)
@@ -766,6 +768,8 @@ def get_departmental_proposal_document(
     key = _get_encryption_key()
     if key is None:
         raise ValueError("Encrypted dossier storage is not configured.")
+    from cryptography.fernet import Fernet, InvalidToken
+
     fernet = Fernet(key)
 
     if proposal["source_type"] == "physical":
@@ -901,6 +905,8 @@ def _write_encrypted_dossier(
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         raise FileExistsError("A dossier is already stored for this clearance pass.")
+
+    from cryptography.fernet import Fernet
 
     encrypted_bytes = Fernet(key).encrypt(file_bytes)
     temporary_path: Path | None = None

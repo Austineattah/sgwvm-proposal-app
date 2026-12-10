@@ -18,8 +18,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, TypeAlias
 
-from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
-
 logger = logging.getLogger(__name__)
 TenantRow: TypeAlias = dict[str, Any]
 DB_PATH = Path(__file__).resolve().parents[1] / "nexus_sovereign.db"
@@ -420,6 +418,8 @@ def match_knowledge_base(message: str) -> str | None:
     terms = set(re.findall(r"\w+", message.casefold())) - _STOP_WORDS
     if len(terms) < 3:
         return None
+    from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
+
     matches = []
     for topic in NEXUSVAULT_EXECUTIVE_KB.values():
         for qa in topic["qa_pairs"]:

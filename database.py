@@ -13,7 +13,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import (
     Boolean,
     Column,
@@ -56,16 +55,48 @@ def create_database_engine(database_url: str) -> Engine:
     return result
 
 
-engine = create_database_engine(
-    os.getenv("DATABASE_URL", "").strip() or f"sqlite:///{DB_FILE.as_posix()}"
-)
-_DEFAULT_COMPATIBILITY_ENGINE = engine
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+_engine: Engine | None = None
+_DEFAULT_COMPATIBILITY_ENGINE: Engine | None = None
+_session_factory: Any = None
 Base = declarative_base()
 
 
 def get_db_engine() -> Engine:
-    return engine
+    global _engine, _DEFAULT_COMPATIBILITY_ENGINE
+    if _engine is None:
+        database_url = (
+            os.getenv("DATABASE_URL", "").strip()
+            or f"sqlite:///{DB_FILE.as_posix()}"
+        )
+        _engine = create_database_engine(database_url)
+        if _DEFAULT_COMPATIBILITY_ENGINE is None:
+            _DEFAULT_COMPATIBILITY_ENGINE = _engine
+    return _engine
+
+
+def __getattr__(name: str):
+    if name == "engine":
+        return get_db_engine()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class _LazySessionLocal:
+    def _factory(self):
+        global _session_factory
+        if _session_factory is None:
+            _session_factory = sessionmaker(
+                autocommit=False, autoflush=False, bind=get_db_engine()
+            )
+        return _session_factory
+
+    def begin(self):
+        return self._factory().begin()
+
+    def __call__(self, *args, **kwargs):
+        return self._factory()(*args, **kwargs)
+
+
+SessionLocal = _LazySessionLocal()
 
 
 class Organization(Base):
@@ -1633,9 +1664,6 @@ def _ensure_dev_console_auth_tables(connection: Any) -> None:
     ):
         connection.execute(ddl)
 
-from datetime import datetime, timezone
-import uuid
-from src.utils.dev_2fa import generate_recovery_codes, hash_token_code, verify_token_hash, verify_totp_code
 
 def _dev_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -1664,6 +1692,7 @@ def upsert_dev_auth_account(username: str, secret_hash: str, totp_secret_encrypt
 
 def enable_dev_totp_and_codes(dev_id: str, recovery_count: int = 8) -> list[str]:
     did = _required_text(dev_id, 'dev_id')
+    from src.utils.dev_2fa import generate_recovery_codes, hash_token_code
     plain_codes = generate_recovery_codes(recovery_count)
     now = _dev_now_iso()
     with get_connection() as conn:
@@ -1678,6 +1707,7 @@ def verify_and_consume_dev_totp(dev_id: str, secret: str, candidate_code: str, w
     with get_connection() as conn:
         row = conn.execute('SELECT last_totp_timestep FROM dev_console_auth WHERE dev_id = ?', (did,)).fetchone()
         last_step = row['last_totp_timestep'] if row is not None else None
+        from src.utils.dev_2fa import verify_totp_code
         ok, used_step = verify_totp_code(secret, candidate_code, last_timestep=last_step, window=window)
         if not ok or used_step is None:
             return False
@@ -1691,6 +1721,7 @@ def consume_dev_recovery_code(dev_id: str, raw_code: str) -> bool:
     with get_connection() as conn:
         rows = conn.execute('SELECT id, code_hash FROM dev_console_recovery_codes WHERE dev_id = ? AND used_at IS NULL', (did,)).fetchall()
         for r in rows:
+            from src.utils.dev_2fa import verify_token_hash
             if verify_token_hash(raw_code, r['code_hash']):
                 conn.execute('UPDATE dev_console_recovery_codes SET used_at = ? WHERE id = ?', (_dev_now_iso(), r['id']))
                 conn.execute('UPDATE dev_console_auth SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE dev_id = ?', (_dev_now_iso(), did))
@@ -1717,6 +1748,7 @@ def verify_dev_challenge(challenge_id: str, dev_id: str, raw_code: str) -> bool:
             exp_ts = datetime.fromisoformat(row['expires_at']).timestamp()
         except ValueError:
             return False
+        from src.utils.dev_2fa import verify_token_hash
         if now_ts > exp_ts or not verify_token_hash(raw_code, row['code_hash']):
             return False
         conn.execute('UPDATE dev_console_challenges SET consumed_at = ? WHERE challenge_id = ?', (_dev_now_iso(), cid))
@@ -3210,6 +3242,8 @@ def authenticate_tenant_committee_member(
     normalized_token = _required_text(access_token, "access_token")
     if not isinstance(encryption_key, bytes) or not encryption_key:
         raise ValueError("A valid committee-token encryption key is required.")
+    from cryptography.fernet import Fernet, InvalidToken
+
     try:
         fernet = Fernet(encryption_key)
     except (TypeError, ValueError) as exc:
@@ -6321,10 +6355,9 @@ if __name__ == "__main__":
     print(f"SQLite schema initialized and verified at {DB_FILE}")
 
 
-import pandas as pd
-
 
 def get_all_tenants():
+    import pandas as pd
     """Retrieve all onboarded tenant records from the persistent database."""
     try:
         return pd.DataFrame(list_tenants())

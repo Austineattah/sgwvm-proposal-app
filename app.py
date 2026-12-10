@@ -1,4 +1,13 @@
-from onboarding_guides import get_help_text, render_active_guide_panel
+def _get_help_text(field_key: str) -> str:
+    from onboarding_guides import get_help_text
+
+    return get_help_text(field_key)
+
+
+def _render_active_guide_panel(*args, **kwargs):
+    from onboarding_guides import render_active_guide_panel
+
+    return render_active_guide_panel(*args, **kwargs)
 import hashlib
 import html
 import hmac
@@ -45,9 +54,7 @@ def _handle_primary_workspace_change() -> None:
         st.query_params.pop("mode", None)
 
 
-import requests
 from PIL import Image, UnidentifiedImageError
-from cryptography.fernet import Fernet, InvalidToken
 
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -165,34 +172,69 @@ except ImportError as exc:
 else:
     _COMMITTEE_AUTH_IMPORT_ERROR = None
 
-try:
-    from src.developer_console import (
-        render_seminar_training_suite as _render_seminar_training_suite,
-        render_tenant_feedback_tab as _render_tenant_feedback_tab,
-    )
-except ImportError as exc:
-    _render_seminar_training_suite = None
-    _render_tenant_feedback_tab = None
-    _DEVELOPER_UI_IMPORT_ERROR: ImportError | None = exc
-else:
-    _DEVELOPER_UI_IMPORT_ERROR = None
+_render_seminar_training_suite = None
+_render_tenant_feedback_tab = None
+_DEVELOPER_UI_IMPORT_ERROR: ImportError | None = None
+_developer_ui_loaded = False
 
-try:
-    from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
-    from src.kb_presentation import render_executive_document
-except ImportError as exc:
-    NEXUSVAULT_EXECUTIVE_KB = {}
-    render_executive_document = None
-    _DEVELOPER_KB_IMPORT_ERROR: ImportError | None = exc
-else:
-    _DEVELOPER_KB_IMPORT_ERROR = None
-try:
-    from src.executive_deck import render_executive_presentation_deck
-except ImportError as exc:
-    render_executive_presentation_deck = None
-    _EXECUTIVE_DECK_IMPORT_ERROR: ImportError | None = exc
-else:
-    _EXECUTIVE_DECK_IMPORT_ERROR = None
+
+def _load_developer_ui() -> None:
+    global _render_seminar_training_suite, _render_tenant_feedback_tab
+    global _DEVELOPER_UI_IMPORT_ERROR, _developer_ui_loaded
+    if _developer_ui_loaded:
+        return
+    try:
+        from src.developer_console import (
+            render_seminar_training_suite,
+            render_tenant_feedback_tab,
+        )
+    except ImportError as exc:
+        _DEVELOPER_UI_IMPORT_ERROR = exc
+    else:
+        _render_seminar_training_suite = render_seminar_training_suite
+        _render_tenant_feedback_tab = render_tenant_feedback_tab
+    _developer_ui_loaded = True
+
+NEXUSVAULT_EXECUTIVE_KB = {}
+render_executive_document = None
+_DEVELOPER_KB_IMPORT_ERROR: ImportError | None = None
+_developer_kb_loaded = False
+
+
+def _load_developer_kb() -> None:
+    global NEXUSVAULT_EXECUTIVE_KB, render_executive_document
+    global _DEVELOPER_KB_IMPORT_ERROR, _developer_kb_loaded
+    if _developer_kb_loaded:
+        return
+    try:
+        from src.developer_kb import NEXUSVAULT_EXECUTIVE_KB
+        from src.kb_presentation import render_executive_document
+    except ImportError as exc:
+        NEXUSVAULT_EXECUTIVE_KB = {}
+        render_executive_document = None
+        _DEVELOPER_KB_IMPORT_ERROR = exc
+    else:
+        _DEVELOPER_KB_IMPORT_ERROR = None
+    _developer_kb_loaded = True
+
+
+render_executive_presentation_deck = None
+_EXECUTIVE_DECK_IMPORT_ERROR: ImportError | None = None
+_executive_deck_loaded = False
+
+
+def _load_executive_deck() -> None:
+    global render_executive_presentation_deck, _EXECUTIVE_DECK_IMPORT_ERROR
+    global _executive_deck_loaded
+    if _executive_deck_loaded:
+        return
+    try:
+        from src.executive_deck import render_executive_presentation_deck as render
+    except ImportError as exc:
+        _EXECUTIVE_DECK_IMPORT_ERROR = exc
+    else:
+        render_executive_presentation_deck = render
+    _executive_deck_loaded = True
 
 try:
     from src.nexus_db_adapter import match_knowledge_base as _match_knowledge_base
@@ -202,59 +244,111 @@ except ImportError as exc:
 else:
     _SUPPORT_KB_IMPORT_ERROR = None
 
-try:
-    from psycopg2 import Error as _PostgreSQLSupportError
-    from src.nexus_ai_support import (
-        NexusAgenticSupportEngine,
-        SovereignKnowledgeBase,
-        SupportTier,
-        UserContext,
-    )
-except ImportError as exc:
-    _PostgreSQLSupportError = None
-    NexusAgenticSupportEngine = None
-    SovereignKnowledgeBase = None
-    SupportTier = None
-    UserContext = None
-    _AI_SUPPORT_IMPORT_ERROR: ImportError | None = exc
-else:
-    _AI_SUPPORT_IMPORT_ERROR = None
+_PostgreSQLSupportError = None
+NexusAgenticSupportEngine = None
+SovereignKnowledgeBase = None
+SupportTier = None
+UserContext = None
+_AI_SUPPORT_IMPORT_ERROR: ImportError | None = None
+_ai_support_loaded = False
 
-try:
-    from src.tenant_support_panel import (
-        render_client_tenant_support_panel as _render_tenant_support_panel,
-    )
-except ImportError as exc:
-    _render_tenant_support_panel = None
-    _TENANT_SUPPORT_IMPORT_ERROR: ImportError | None = exc
-else:
-    _TENANT_SUPPORT_IMPORT_ERROR = None
 
-try:
-    from developer_console import (
-        render_developer_master_console as _render_developer_master_console,
-    )
-except ImportError as exc:
-    _render_developer_master_console = None
-    _MASTER_CONSOLE_IMPORT_ERROR: ImportError | None = exc
-else:
-    _MASTER_CONSOLE_IMPORT_ERROR = None
+def _load_ai_support() -> None:
+    global _PostgreSQLSupportError, NexusAgenticSupportEngine, SovereignKnowledgeBase
+    global SupportTier, UserContext, _AI_SUPPORT_IMPORT_ERROR, _ai_support_loaded
+    if _ai_support_loaded:
+        return
+    try:
+        from psycopg2 import Error
+        from src.nexus_ai_support import (
+            NexusAgenticSupportEngine as engine_class,
+            SovereignKnowledgeBase as knowledge_base_class,
+            SupportTier as support_tier,
+            UserContext as user_context,
+        )
+    except ImportError as exc:
+        _AI_SUPPORT_IMPORT_ERROR = exc
+    else:
+        _PostgreSQLSupportError = Error
+        NexusAgenticSupportEngine = engine_class
+        SovereignKnowledgeBase = knowledge_base_class
+        SupportTier = support_tier
+        UserContext = user_context
+    _ai_support_loaded = True
 
-try:
-    from src.nexus_report_exporter import render_report_export_widget
-except ImportError as exc:
-    render_report_export_widget = None
-    _REPORT_EXPORTER_IMPORT_ERROR: ImportError | None = exc
-else:
-    _REPORT_EXPORTER_IMPORT_ERROR = None
+_render_tenant_support_panel = None
+_TENANT_SUPPORT_IMPORT_ERROR: ImportError | None = None
+_tenant_support_loaded = False
 
-try:
-    from src.nexus_pdf_exporter import render_pdf_export_widget
-except ImportError as exc:
-    render_pdf_export_widget = None
-    _PDF_EXPORTER_IMPORT_ERROR: ImportError | None = exc
-else:
-    _PDF_EXPORTER_IMPORT_ERROR = None
+
+def _load_tenant_support_panel() -> None:
+    global _render_tenant_support_panel, _TENANT_SUPPORT_IMPORT_ERROR
+    global _tenant_support_loaded
+    if _tenant_support_loaded:
+        return
+    try:
+        from src.tenant_support_panel import render_client_tenant_support_panel
+    except ImportError as exc:
+        _TENANT_SUPPORT_IMPORT_ERROR = exc
+    else:
+        _render_tenant_support_panel = render_client_tenant_support_panel
+    _tenant_support_loaded = True
+
+
+_render_developer_master_console = None
+_MASTER_CONSOLE_IMPORT_ERROR: ImportError | None = None
+_master_console_loaded = False
+
+
+def _load_master_console() -> None:
+    global _render_developer_master_console, _MASTER_CONSOLE_IMPORT_ERROR
+    global _master_console_loaded
+    if _master_console_loaded:
+        return
+    try:
+        from developer_console import render_developer_master_console
+    except ImportError as exc:
+        _MASTER_CONSOLE_IMPORT_ERROR = exc
+    else:
+        _render_developer_master_console = render_developer_master_console
+    _master_console_loaded = True
+
+
+render_report_export_widget = None
+_REPORT_EXPORTER_IMPORT_ERROR: ImportError | None = None
+_report_exporter_loaded = False
+
+
+def _load_report_exporter() -> None:
+    global render_report_export_widget, _REPORT_EXPORTER_IMPORT_ERROR
+    global _report_exporter_loaded
+    if _report_exporter_loaded:
+        return
+    try:
+        from src.nexus_report_exporter import render_report_export_widget as render
+    except ImportError as exc:
+        _REPORT_EXPORTER_IMPORT_ERROR = exc
+    else:
+        render_report_export_widget = render
+    _report_exporter_loaded = True
+
+
+render_pdf_export_widget = None
+_PDF_EXPORTER_IMPORT_ERROR: ImportError | None = None
+_pdf_exporter_loaded = False
+
+
+def _load_pdf_exporter() -> None:
+    global render_pdf_export_widget, _PDF_EXPORTER_IMPORT_ERROR, _pdf_exporter_loaded
+    if _pdf_exporter_loaded:
+        return
+    try:
+        from src.nexus_pdf_exporter import render_pdf_export_widget as render
+    except ImportError as exc:
+        _PDF_EXPORTER_IMPORT_ERROR = exc
+    else:
+        render_pdf_export_widget = render
+    _pdf_exporter_loaded = True
 
 PRODUCTION_BASE_URL = "https://nexusvault-proposal-enterprise-connect.streamlit.app"
 
@@ -1554,6 +1648,8 @@ def _physical_document_encryption_key() -> bytes | None:
             return None
     if not isinstance(value, str) or not value.strip():
         return None
+    from cryptography.fernet import Fernet
+
     try:
         key = value.strip().encode("ascii")
         Fernet(key)
@@ -1851,6 +1947,8 @@ def _run_statutory_compliance_screening(
 
     clean_reference = re.sub(r"^(?:RC|BN)\s*", "", cac_reference, flags=re.IGNORECASE)
     company_type = "BN" if cac_reference.strip().upper().startswith("BN") else "RC"
+    import requests
+
     try:
         response = requests.post(
             "https://api.prembly.com/identitypass/verification/cac",
@@ -2475,6 +2573,8 @@ def _render_departmental_directorate_interface(
             f"prepare_source_document_{selected_id}",
         ),
     ):
+        from cryptography.fernet import InvalidToken
+
         try:
             from sector_logic import get_departmental_proposal_document
 
@@ -2697,7 +2797,7 @@ def _render_physical_proposal_intake(
         )
         return
 
-    render_active_guide_panel(
+    _render_active_guide_panel(
         f"{tenant_slug}_physical_intake",
         default_key="organization_name",
     )
@@ -2708,50 +2808,50 @@ def _render_physical_proposal_intake(
         organization_name = st.text_input(
             "Name of Organization",
             max_chars=200,
-            help=get_help_text("organization_name"),
+            help=_get_help_text("organization_name"),
         )
         organization_address = st.text_area(
             "Address of Organization",
             max_chars=1_000,
-            help=get_help_text("organization_address"),
+            help=_get_help_text("organization_address"),
         )
         cac_registration_number = st.text_input(
             "CAC Registration Number",
             max_chars=100,
-            help=get_help_text("cac_registration_number"),
+            help=_get_help_text("cac_registration_number"),
         )
         contact_phone = st.text_input(
             "Contact Phone Number",
             max_chars=40,
-            help=get_help_text("contact_phone"),
+            help=_get_help_text("contact_phone"),
         )
         official_email = st.text_input(
             "Official Email Address",
             max_chars=254,
-            help=get_help_text("corporate_email"),
+            help=_get_help_text("corporate_email"),
         )
         proposal_title = st.text_input(
             "Proposal Title",
             max_chars=250,
-            help=get_help_text("proposal_title"),
+            help=_get_help_text("proposal_title"),
         )
         submission_date = st.date_input(
             "Date of Proposal Submission",
             value=date.today(),
             max_value=date.today(),
-            help=get_help_text("submission_date"),
+            help=_get_help_text("submission_date"),
         )
         signature_verified = st.radio(
             "Signature Verification",
             options=["Yes", "No"],
             horizontal=True,
-            help=get_help_text("signature_verified"),
+            help=_get_help_text("signature_verified"),
         )
         scanned_document = st.file_uploader(
             "Scanned Document Upload (PDF or image file)",
             type=["pdf", "png", "jpg", "jpeg", "tif", "tiff", "webp"],
             max_upload_size=25,
-            help=get_help_text("scanned_document"),
+            help=_get_help_text("scanned_document"),
         )
         submitted = st.form_submit_button(
             "Submit Physical Proposal",
@@ -2803,6 +2903,8 @@ def _render_physical_proposal_intake(
                     "submission_date": submission_date.isoformat(),
                     "signature_verified": signature_verified == "Yes",
                 }
+                from cryptography.fernet import Fernet
+
                 encrypted_document = Fernet(encryption_key).encrypt(document_bytes)
                 result = db.create_physical_proposal(
                     tenant_slug=tenant_slug,
@@ -2910,7 +3012,7 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
     if configured_mode not in payment_modes:
         configured_mode = "corporate_lodgment"
     mode_key = _tenant_key(tenant_slug, "executive", "payment_mode")
-    render_active_guide_panel(f"{tenant_slug}_payment", default_key="payment_mode")
+    _render_active_guide_panel(f"{tenant_slug}_payment", default_key="payment_mode")
     selected_mode = st.radio(
         "Active payment mode",
         options=payment_modes,
@@ -2922,7 +3024,7 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
         ),
         horizontal=True,
         key=mode_key,
-        help=get_help_text("payment_mode"),
+        help=_get_help_text("payment_mode"),
     )
     st.caption(
         "The selected mode becomes active when either configuration tab is saved."
@@ -2957,6 +3059,9 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
                     "A valid NEXUSVAULT_DOSSIER_ENCRYPTION_KEY is required "
                     "to save gateway credentials."
                 )
+            if encryption_key:
+                from cryptography.fernet import Fernet
+
             fernet = Fernet(encryption_key) if encryption_key else None
             tsa_ciphertext = (
                 fernet.encrypt(tsa_key.strip().encode("utf-8"))
@@ -3007,7 +3112,7 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
         ]
     )
     with tsa_tab:
-        render_active_guide_panel(
+        _render_active_guide_panel(
             f"{tenant_slug}_tsa_gateway",
             default_key="tsa_endpoint",
         )
@@ -3018,41 +3123,41 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
                 "TSA payment endpoint",
                 value=tsa_default,
                 key=_tenant_key(tenant_slug, "executive", "tsa_endpoint"),
-                help=get_help_text("tsa_endpoint"),
+                help=_get_help_text("tsa_endpoint"),
             )
             tsa_key = st.text_input(
                 "TSA key (leave blank to preserve saved key)",
                 type="password",
                 max_chars=512,
                 key=_tenant_key(tenant_slug, "executive", "tsa_key_input"),
-                help=get_help_text("tsa_key"),
+                help=_get_help_text("tsa_key"),
             )
             remita_endpoint = st.text_input(
                 "Remita payment endpoint",
                 value=remita_default,
                 key=_tenant_key(tenant_slug, "executive", "remita_endpoint"),
-                help=get_help_text("remita_endpoint"),
+                help=_get_help_text("remita_endpoint"),
             )
             remita_key = st.text_input(
                 "Remita merchant key (leave blank to preserve saved key)",
                 type="password",
                 max_chars=512,
                 key=_tenant_key(tenant_slug, "executive", "remita_merchant_key_input"),
-                help=get_help_text("remita_key"),
+                help=_get_help_text("remita_key"),
             )
             service_head = st.text_input(
                 "Service head",
                 value=service_head_default,
                 max_chars=160,
                 key=_tenant_key(tenant_slug, "executive", "service_head"),
-                help=get_help_text("service_head"),
+                help=_get_help_text("service_head"),
             )
             fee_amount = st.text_input(
                 "Tender Fee/Bidding Document Fee (NGN)",
                 value=fee_default,
                 max_chars=24,
                 key=_tenant_key(tenant_slug, "executive", "fee_amount"),
-                help=get_help_text("fee_amount"),
+                help=_get_help_text("fee_amount"),
             )
             save_tsa = st.form_submit_button(
                 "Save TSA / Remita configuration",
@@ -3078,7 +3183,7 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
             )
 
     with corporate_tab:
-        render_active_guide_panel(
+        _render_active_guide_panel(
             f"{tenant_slug}_corporate_gateway",
             default_key="corporate_bank_name",
         )
@@ -3090,35 +3195,35 @@ def _render_executive_gateway_tab(tenant_slug: str, actor: str) -> None:
                 value=str(config.get("corporate_bank_name") or ""),
                 max_chars=120,
                 key=_tenant_key(tenant_slug, "executive", "corporate_bank_name"),
-                help=get_help_text("corporate_bank_name"),
+                help=_get_help_text("corporate_bank_name"),
             )
             corporate_account_number = st.text_input(
                 "Account Number",
                 value=str(config.get("corporate_account_number") or ""),
                 max_chars=34,
                 key=_tenant_key(tenant_slug, "executive", "corporate_account_number"),
-                help=get_help_text("corporate_account_number"),
+                help=_get_help_text("corporate_account_number"),
             )
             corporate_account_name = st.text_input(
                 "Account Name",
                 value=str(config.get("corporate_account_name") or ""),
                 max_chars=160,
                 key=_tenant_key(tenant_slug, "executive", "corporate_account_name"),
-                help=get_help_text("corporate_account_name"),
+                help=_get_help_text("corporate_account_name"),
             )
             payment_reference_prefix = st.text_input(
                 "Payment Reference Prefix",
                 value=str(config.get("payment_reference_prefix") or ""),
                 max_chars=40,
                 key=_tenant_key(tenant_slug, "executive", "payment_reference_prefix"),
-                help=get_help_text("payment_reference_prefix"),
+                help=_get_help_text("payment_reference_prefix"),
             )
             lodgment_instructions = st.text_area(
                 "Transfer Instructions",
                 value=str(config.get("lodgment_instructions") or ""),
                 max_chars=2000,
                 key=_tenant_key(tenant_slug, "executive", "lodgment_instructions"),
-                help=get_help_text("lodgment_instructions"),
+                help=_get_help_text("lodgment_instructions"),
             )
             save_corporate = st.form_submit_button(
                 "Save corporate lodgment configuration",
@@ -3539,6 +3644,8 @@ def _render_executive_committee_tab(tenant_slug: str, actor: str) -> None:
         elif encryption_key is None:
             st.error("Committee credentials cannot be encrypted.")
         else:
+            from cryptography.fernet import Fernet
+
             fernet = Fernet(encryption_key)
             credentials = []
             db_members = []
@@ -5414,6 +5521,7 @@ def _render_tenant_ai_support_query(
     tenant_slug: str,
     identity: Mapping[str, Any],
 ) -> None:
+    _load_ai_support()
     st.markdown("### Tenant-Scoped AI Knowledge Base")
     st.caption(
         "Queries and any escalation tickets are scoped to this authenticated "
@@ -5532,6 +5640,7 @@ def _render_authenticated_tenant_support(
             "tenant-scoped support gateway."
         )
         return
+    _load_tenant_support_panel()
     if _render_tenant_support_panel is None:
         detail = (
             f" {_TENANT_SUPPORT_IMPORT_ERROR}"
@@ -5679,6 +5788,7 @@ def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str) -> None
                 tenant_slug,
             )
             with st.container():
+                _load_pdf_exporter()
                 if render_pdf_export_widget is None:
                     detail = (
                         f" {_PDF_EXPORTER_IMPORT_ERROR}"
@@ -7335,7 +7445,7 @@ display: none !important;
                 _entity_cat_label,
                 _entity_options,
                 index=_entity_idx,
-                help=get_help_text("entity_type"),
+                help=_get_help_text("entity_type"),
                 key=f"nv_onboard_entity_type_{_seed_nonce}",
             )
 
@@ -7345,14 +7455,14 @@ display: none !important;
                     _org_name_label,
                     value=str(_draft_seed.get("org") or ""),
                     placeholder=f"e.g., {_example_org}",
-                    help=get_help_text("organization_name"),
+                    help=_get_help_text("organization_name"),
                     key=f"nv_onboard_org_{_seed_nonce}",
                 )
                 corp_email = st.text_input(
                     _dispatch_email_label,
                     value=str(_draft_seed.get("email") or ""),
                     placeholder=_example_email,
-                    help=get_help_text("corporate_email"),
+                    help=_get_help_text("corporate_email"),
                     key=f"nv_onboard_email_{_seed_nonce}",
                 )
 
@@ -7361,21 +7471,21 @@ display: none !important;
                     _phone_contact_label,
                     value=str(_draft_seed.get("phone") or ""),
                     placeholder=_example_phone,
-                    help=get_help_text("contact_phone"),
+                    help=_get_help_text("contact_phone"),
                     key=f"nv_onboard_phone_{_seed_nonce}",
                 )
                 corp_address = st.text_input(
                     _hq_address_label,
                     value=str(_draft_seed.get("address") or ""),
                     placeholder=_example_address,
-                    help=get_help_text("organization_address"),
+                    help=_get_help_text("organization_address"),
                     key=f"nv_onboard_address_{_seed_nonce}",
                 )
                 admin_email = st.text_input(
                     _admin_email_label,
                     value=str(_draft_seed.get("admin_email") or ""),
                     placeholder="executive-office@entity.org",
-                    help=get_help_text("admin_email"),
+                    help=_get_help_text("admin_email"),
                     key=f"nv_onboard_admin_email_{_seed_nonce}",
                 )
 
@@ -7388,21 +7498,21 @@ display: none !important;
                 custom_title_input = st.text_input(
                     _custom_title_label,
                     value=str(_draft_seed.get("custom_title") or st.session_state["custom_portal_heading"]),
-                    help=get_help_text("custom_title"),
+                    help=_get_help_text("custom_title"),
                     key=f"nv_onboard_custom_title_{_seed_nonce}",
                 )
                 sub_package = st.selectbox(
                     _tier_label,
                     _tier_options,
                     index=_tier_idx,
-                    help=get_help_text("subscription_tier"),
+                    help=_get_help_text("subscription_tier"),
                     key=f"nv_onboard_sub_package_{_seed_nonce}",
                 )
             with col_d:
                 uploaded_logo = st.file_uploader(
                     _logo_upload_label,
                     type=["png", "jpg", "jpeg"],
-                    help=get_help_text("institutional_logo"),
+                    help=_get_help_text("institutional_logo"),
                 )
 
             st.markdown('<div class="nv-review-verify-wrap">', unsafe_allow_html=True)
@@ -8476,6 +8586,7 @@ def _render_platform_developer_console() -> None:
 
 
 def _render_platform_support_feedback() -> None:
+    _load_developer_ui()
     try:
         total, unanswered_count, _ = db.get_platform_support_ticket_page(limit=1)
         total_pages = max(1, (total + 49) // 50)
@@ -8649,6 +8760,7 @@ def render_developer_console() -> None:
         _render_platform_developer_console()
         _render_dev_totp_enrollment_section()
         st.divider()
+        _load_report_exporter()
         if render_report_export_widget is None:
             detail = (
                 f" {_REPORT_EXPORTER_IMPORT_ERROR}"
@@ -8659,6 +8771,7 @@ def render_developer_console() -> None:
         else:
             render_report_export_widget(tenant_slug=None)
         with st.container():
+            _load_pdf_exporter()
             if render_pdf_export_widget is None:
                 detail = (
                     f" {_PDF_EXPORTER_IMPORT_ERROR}"
@@ -8671,8 +8784,10 @@ def render_developer_console() -> None:
     elif workspace == "Support & Feedback Gateway":
         _render_platform_support_feedback()
     elif workspace == "Executive Knowledge Base":
+        _load_developer_kb()
         _render_executive_knowledge_base()
     elif workspace == "Tenant UI Slide Deck":
+        _load_developer_ui()
         if _render_seminar_training_suite is None:
             detail = (
                 f" {_DEVELOPER_UI_IMPORT_ERROR}"
@@ -8683,6 +8798,7 @@ def render_developer_console() -> None:
         else:
             _render_seminar_training_suite()
     elif workspace == "Executive Presentation Deck":
+        _load_executive_deck()
         if render_executive_presentation_deck is None:
             detail = (
                 f" {_EXECUTIVE_DECK_IMPORT_ERROR}"
@@ -8693,6 +8809,7 @@ def render_developer_console() -> None:
         else:
             render_executive_presentation_deck()
     elif workspace == "SaaS Master Console":
+        _load_master_console()
         if _render_developer_master_console is None:
             detail = (
                 f" {_MASTER_CONSOLE_IMPORT_ERROR}"
@@ -8860,9 +8977,6 @@ else:
                     elif _portal == "admin":
                         _render_master_admin_portal(_tenant, _lookup_slug)
 
-from PIL import Image
-import pytesseract
-
 from src.dossier_summary import build_dossier_executive_summary_prompt
 from src.locale_profile import LocaleProfile, resolve_locale_profile
 
@@ -8875,6 +8989,8 @@ def get_active_locale_profile(
 
 
 def run_dossier_ocr(image: Image.Image, profile: LocaleProfile) -> str:
+    import pytesseract
+
     try:
         return pytesseract.image_to_string(image, lang=profile.tesseract_lang).strip()
     except pytesseract.TesseractNotFoundError:
