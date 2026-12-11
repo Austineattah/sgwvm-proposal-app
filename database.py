@@ -2962,28 +2962,6 @@ def save_tenant_gateway_config(
 
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     init_db()
-    if not allow_duplicate:
-        existing_duplicates = find_duplicate_unsolicited_proposals(
-            normalized_slug,
-            normalized_hash,
-            cac_number,
-            organization,
-            title,
-        )
-        if existing_duplicates:
-            record_proposal_duplicate_event(
-                normalized_slug,
-                "unsolicited",
-                organization,
-                existing_duplicates,
-                actor_role="vendor",
-                ip_or_session="unsolicited_vendor_portal",
-            )
-            raise ValueError(
-                "A matching unsolicited proposal already exists for this tenant. "
-                "Review the prior submission and explicitly confirm a duplicate."
-            )
-
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         tenant = connection.execute(
