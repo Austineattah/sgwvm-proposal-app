@@ -498,6 +498,29 @@ def revoke_or_reset_token(token: str, action: str) -> bool:
         return cursor.rowcount == 1
 
 
+DEFAULT_TENANT_UI_THEME = "dark_2026"
+TENANT_UI_THEMES = {
+    "dark_2026": "Dark 2026",
+    "dark_high_contrast": "Dark High Contrast",
+    "solarized_dark": "Solarized Dark",
+    "light_high_contrast": "Light High Contrast",
+}
+
+
+def normalize_tenant_ui_theme(value: Any) -> str:
+    """Return a supported tenant UI theme key, defaulting safely when unknown."""
+    if not isinstance(value, str):
+        return DEFAULT_TENANT_UI_THEME
+    normalized = value.strip().casefold().replace(" ", "_")
+    for theme_key, label in TENANT_UI_THEMES.items():
+        if normalized in {
+            theme_key,
+            label.casefold().replace(" ", "_"),
+        }:
+            return theme_key
+    return DEFAULT_TENANT_UI_THEME
+
+
 _TABLE_COLUMNS = {
     "tenants": (
         ("tenant_slug", "TEXT", 1, None),
@@ -513,6 +536,7 @@ _TABLE_COLUMNS = {
         ("activated_by", "TEXT", 0, None),
         ("deactivated_at", "TEXT", 0, None),
         ("deactivated_by", "TEXT", 0, None),
+        ("ui_theme", "TEXT", 0, "DARK_2026"),
     ),
     "tenant_auth_lockouts": (
         ("tenant_slug", "TEXT", 1, None),
@@ -804,7 +828,8 @@ _CREATE_TABLES = (
         activated_at TEXT,
         activated_by TEXT,
         deactivated_at TEXT,
-        deactivated_by TEXT
+        deactivated_by TEXT,
+        ui_theme TEXT DEFAULT 'dark_2026'
     )
     """,
     """
@@ -1395,6 +1420,15 @@ def _migrate_database_schema(connection: sqlite3.Connection) -> None:
             connection.execute(
                 f"ALTER TABLE tenants ADD COLUMN {column_name} {column_definition}"
             )
+
+    tenant_columns = {
+        row["name"]
+        for row in connection.execute('PRAGMA table_info("tenants")').fetchall()
+    }
+    if "ui_theme" not in tenant_columns:
+        connection.execute(
+            "ALTER TABLE tenants ADD COLUMN ui_theme TEXT DEFAULT 'dark_2026'"
+        )
 
     unsolicited_columns = {
         row["name"]
@@ -5176,7 +5210,7 @@ def archive_tenant(tenant_slug: str) -> bool:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT tenant_slug, full_corporation_name, institution_category, "
-            "apex_title, sub_directorates_json, logo_path, status "
+            "apex_title, sub_directorates_json, logo_path, status, ui_theme "
             "FROM tenants WHERE tenant_slug = ?",
             (normalized_slug,),
         ).fetchone()
@@ -5219,6 +5253,9 @@ def list_archived_tenants() -> list[dict[str, Any]]:
             raise RuntimeError(
                 f"Archived tenant {row['tenant_slug']!r} contains invalid data."
             )
+        tenant_data["ui_theme"] = normalize_tenant_ui_theme(
+            tenant_data.get("ui_theme")
+        )
         archived.append(
             {
                 "tenant_slug": row["tenant_slug"],
@@ -5246,6 +5283,7 @@ def restore_archived_tenant(tenant_slug: str) -> bool:
             raise RuntimeError(
                 f"Archived tenant {normalized_slug!r} contains invalid data."
             )
+        ui_theme = normalize_tenant_ui_theme(tenant_data.get("ui_theme"))
         existing = connection.execute(
             "SELECT 1 FROM tenants WHERE tenant_slug = ?", (normalized_slug,)
         ).fetchone()
@@ -5257,8 +5295,8 @@ def restore_archived_tenant(tenant_slug: str) -> bool:
             """
             INSERT INTO tenants (
                 tenant_slug, full_corporation_name, institution_category,
-                apex_title, sub_directorates_json, logo_path, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                apex_title, sub_directorates_json, logo_path, status, ui_theme
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 normalized_slug,
@@ -5268,6 +5306,7 @@ def restore_archived_tenant(tenant_slug: str) -> bool:
                 tenant_data.get("sub_directorates_json"),
                 tenant_data.get("logo_path"),
                 tenant_data.get("status"),
+                ui_theme,
             ),
         )
         _insert_tenant_activity(
@@ -5514,7 +5553,8 @@ def get_tenant_by_slug(tenant_slug: str) -> dict[str, Any] | None:
         row = connection.execute(
             "SELECT tenant_slug, full_corporation_name, institution_category, "
             "apex_title, sub_directorates_json, logo_path, status, is_deleted, "
-            "deleted_at, activated_at, activated_by, deactivated_at, deactivated_by "
+            "deleted_at, activated_at, activated_by, deactivated_at, deactivated_by, "
+            "ui_theme "
             "FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
@@ -5529,6 +5569,7 @@ def list_tenants() -> list[dict[str, Any]]:
             SELECT tenants.tenant_slug, tenants.full_corporation_name,
                    tenants.institution_category, tenants.apex_title,
                    tenants.sub_directorates_json, tenants.logo_path, tenants.status,
+                   tenants.ui_theme,
                    tenants.activated_at, tenants.activated_by,
                    tenants.deactivated_at, tenants.deactivated_by,
                    tenant_onboarding_contacts.admin_email,
@@ -5565,28 +5606,35 @@ def save_tenant(tenant_data: dict[str, Any]) -> dict[str, Any]:
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         existing = connection.execute(
-            "SELECT is_deleted, status FROM tenants WHERE tenant_slug = ?",
+            "SELECT is_deleted, status, ui_theme FROM tenants WHERE tenant_slug = ?",
             (tenant_slug,),
         ).fetchone()
         if existing is not None and existing["is_deleted"]:
             raise ValueError(
                 f"Cannot update {tenant_slug!r}: restore it from the recycle bin first."
             )
+        ui_theme = normalize_tenant_ui_theme(
+            tenant_data.get(
+                "ui_theme",
+                existing["ui_theme"] if existing is not None else None,
+            )
+        )
         connection.execute(
             """
             INSERT INTO tenants (
                 tenant_slug, full_corporation_name, institution_category,
-                apex_title, sub_directorates_json, logo_path, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                apex_title, sub_directorates_json, logo_path, status, ui_theme
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(tenant_slug) DO UPDATE SET
                 full_corporation_name = excluded.full_corporation_name,
                 institution_category = excluded.institution_category,
                 apex_title = excluded.apex_title,
                 sub_directorates_json = excluded.sub_directorates_json,
                 logo_path = excluded.logo_path,
-                status = excluded.status
+                status = excluded.status,
+                ui_theme = excluded.ui_theme
             """,
-            values,
+            values + (ui_theme,),
         )
         gateway_timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         connection.execute(
@@ -5634,7 +5682,7 @@ def save_tenant(tenant_data: dict[str, Any]) -> dict[str, Any]:
             )
         row = connection.execute(
             "SELECT tenant_slug, full_corporation_name, institution_category, "
-            "apex_title, sub_directorates_json, logo_path, status "
+            "apex_title, sub_directorates_json, logo_path, status, ui_theme "
             "FROM tenants WHERE tenant_slug = ?",
             (tenant_slug,),
         ).fetchone()
@@ -5686,6 +5734,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
     sub_directorates = onboarding_data.get("sub_directorates_json", "[]")
     if not isinstance(sub_directorates, str):
         sub_directorates = json.dumps(sub_directorates)
+    ui_theme = normalize_tenant_ui_theme(onboarding_data.get("ui_theme"))
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     init_db()
@@ -5712,8 +5761,8 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 """
                 INSERT INTO tenants (
                     tenant_slug, full_corporation_name, institution_category,
-                    apex_title, sub_directorates_json, logo_path, status
-                ) VALUES (?, ?, ?, ?, ?, ?, 'Pending Activation')
+                    apex_title, sub_directorates_json, logo_path, status, ui_theme
+                ) VALUES (?, ?, ?, ?, ?, ?, 'Pending Activation', ?)
                 """,
                 (
                     tenant_slug,
@@ -5722,6 +5771,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     onboarding_data.get("apex_title"),
                     sub_directorates,
                     onboarding_data.get("logo_path", ""),
+                    ui_theme,
                 ),
             )
             connection.execute(
@@ -5761,7 +5811,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
             row = connection.execute(
                 """
                 SELECT tenant_slug, full_corporation_name, institution_category,
-                       apex_title, sub_directorates_json, logo_path, status
+                       apex_title, sub_directorates_json, logo_path, status, ui_theme
                 FROM tenants WHERE tenant_slug = ?
                 """,
                 (tenant_slug,),
@@ -6118,7 +6168,7 @@ def list_recycle_bin_tenants() -> list[dict[str, Any]]:
         rows = connection.execute("""
             SELECT tenants.tenant_slug, tenants.full_corporation_name,
                    tenants.institution_category, tenants.apex_title,
-                   tenants.status, tenants.deleted_at,
+                   tenants.status, tenants.ui_theme, tenants.deleted_at,
                    tenant_onboarding_contacts.admin_email,
                    tenant_onboarding_contacts.admin_phone
             FROM tenants

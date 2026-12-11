@@ -1022,43 +1022,102 @@ def _mark_dossier_submitted(
 
 
 def _render_vendor_intake_banner(title: str, description: str) -> None:
-    """Render a legible, theme-independent banner for vendor intake pages."""
+    """Render a legible Solarized Dark banner for vendor intake pages."""
     st.markdown(
         f"""
         <div style="
-            background: linear-gradient(135deg, #121827 0%, #1e293b 100%);
-            border: 1px solid #059669;
-            border-left: 6px solid #10b981;
+            background: linear-gradient(135deg, #002b36 0%, #073642 100%);
+            border: 1px solid #2aa198;
+            border-left: 6px solid #2aa198;
             border-radius: 12px;
             padding: 28px;
             margin-bottom: 24px;
-            box-shadow: 0 4px 20px rgba(16, 185, 129, 0.15);
+            box-shadow: 0 4px 20px rgba(42, 161, 152, 0.18);
         ">
             <h2 style="
-                color: #34d399;
+                color: #2aa198;
                 margin-top: 0;
                 font-weight: 700;
                 letter-spacing: 0.5px;
             ">{html.escape(title)}</h2>
             <p style="
-                color: #e2e8f0;
+                color: #fdf6e3;
                 font-size: 15px;
                 margin-bottom: 12px;
                 line-height: 1.6;
             ">{html.escape(description)}</p>
             <div style="
                 display: inline-block;
-                background-color: rgba(16, 185, 129, 0.15);
-                color: #6ee7b7;
+                background-color: rgba(42, 161, 152, 0.18);
+                color: #a7e0d9;
                 padding: 6px 14px;
                 border-radius: 20px;
                 font-size: 13px;
                 font-weight: 600;
-                border: 1px solid rgba(52, 211, 153, 0.3);
+                border: 1px solid rgba(42, 161, 152, 0.45);
             ">
                 ● Sovereign Gated Intake Node Active
             </div>
         </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_solarized_vendor_portal_style() -> None:
+    """Apply readable Solarized Dark colors to vendor intake components."""
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: #002b36 !important;
+            color: #fdf6e3 !important;
+        }
+        .stApp :is(p, label, h1, h2, h3, h4, h5, h6, [data-testid="stMarkdownContainer"]) {
+            color: #fdf6e3;
+        }
+        .stApp [data-testid="stCaptionContainer"] {
+            color: #93a1a1;
+        }
+        .stApp [data-testid="stForm"],
+        .stApp [data-testid="stVerticalBlockBorderWrapper"],
+        .stApp [data-testid="stExpander"] {
+            background: #073642;
+            border-color: #586e75;
+        }
+        .stApp input, .stApp textarea,
+        .stApp [data-baseweb="select"] > div,
+        .stApp [data-baseweb="input"] > div {
+            background: #073642 !important;
+            border-color: #586e75 !important;
+            color: #fdf6e3 !important;
+        }
+        .stApp input::placeholder, .stApp textarea::placeholder {
+            color: #93a1a1 !important;
+        }
+        .stApp div[data-testid="stAlert"] {
+            background: #073642;
+            border-color: #586e75;
+        }
+        .stApp [data-testid="stTable"],
+        .stApp [data-testid="stDataFrame"],
+        .stApp table {
+            background: #073642;
+            color: #fdf6e3;
+        }
+        .stApp a, .stApp [role="tab"][aria-selected="true"] {
+            color: #2aa198;
+        }
+        .stApp button {
+            background: #073642;
+            border-color: #586e75;
+            color: #fdf6e3;
+        }
+        .stApp div[data-testid="stFileUploader"] section {
+            background: #073642;
+            border-color: #2aa198;
+        }
+        </style>
         """,
         unsafe_allow_html=True,
     )
@@ -1594,48 +1653,49 @@ def render_solicited_vendor_qr_clearance_gate(
             "Solicited submissions are closed. No published tender window is active."
         )
         return
+    _render_solarized_vendor_portal_style()
     st.markdown(
         """
         <style>
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker),
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) {
-            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
-            border: 1px solid #334155;
+            background: linear-gradient(135deg, #002b36 0%, #073642 100%);
+            border: 1px solid #586e75;
             border-radius: 14px;
             padding: 25px;
-            color: #f8fafc;
+            color: #fdf6e3;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div[data-testid="stForm"],
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div[data-testid="stForm"] {
-            background: rgba(15, 23, 42, 0.85);
+            background: rgba(7, 54, 66, 0.94);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border-color: rgba(56, 189, 248, 0.2);
+            border-color: rgba(42, 161, 152, 0.45);
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) :is(p, label, h1, h2, h3, h4, h5, h6),
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) :is(p, label, h1, h2, h3, h4, h5, h6) {
-            color: #f8fafc;
+            color: #fdf6e3;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"],
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"] {
-            color: #f8fafc;
+            color: #fdf6e3;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"][aria-selected="true"],
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"][aria-selected="true"],
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"][aria-selected="true"] p,
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {
-            color: #38bdf8;
-            border-bottom-color: #38bdf8;
+            color: #2aa198;
+            border-bottom-color: #2aa198;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div[data-testid="stAlert"],
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div[data-testid="stAlert"] {
-            background: #334155;
+            background: #073642;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div.stButton > button[kind="secondary"],
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div.stButton > button[kind="secondary"] {
-            background: #1e293b;
-            border-color: #334155;
-            color: #f8fafc;
+            background: #073642;
+            border-color: #586e75;
+            color: #fdf6e3;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) button,
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) button {
@@ -1643,8 +1703,8 @@ def render_solicited_vendor_qr_clearance_gate(
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) div.stButton > button:hover,
         div[data-testid="stVerticalBlock"]:has(> div.element-container .nv-solicited-panel-marker) div.stButton > button:hover {
-            border-color: #2563eb;
-            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.25);
+            border-color: #2aa198;
+            box-shadow: 0 4px 16px rgba(42, 161, 152, 0.25);
         }
         @media (prefers-reduced-motion: reduce) {
             div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .nv-solicited-panel-marker) button,
@@ -1729,6 +1789,7 @@ def render_unsolicited_vendor_portal(
     tenant_slug: str | None = None,
     key_prefix: str | None = None,
 ) -> None:
+    _render_solarized_vendor_portal_style()
     _render_vendor_intake_banner(
         "Unsolicited Vendor Portal",
         "Submit unsolicited proposals for administrative review and "
@@ -2107,13 +2168,12 @@ def render_unified_vendor_portal(
     official_name = str(
         tenant.get("full_corporation_name") or tenant_slug
     ).strip()
+    _render_solarized_vendor_portal_style()
     st.markdown(
         """
         <style>
         .stApp {
-            background:
-                radial-gradient(ellipse at 12% 0%, rgba(15, 118, 110, 0.08), transparent 38%),
-                linear-gradient(180deg, #f8fafc 0%, #eef3f8 100%);
+            background: #002b36;
         }
         .block-container {
             max-width: 1180px;
@@ -2121,7 +2181,7 @@ def render_unified_vendor_portal(
             padding-bottom: 4rem;
         }
         .nv-tenant-heading {
-            color: #102a43;
+            color: #fdf6e3;
             font-size: clamp(2rem, 4vw, 3.2rem);
             font-weight: 800;
             letter-spacing: -0.035em;
@@ -2129,45 +2189,45 @@ def render_unified_vendor_portal(
             margin: 0.15rem 0 0.25rem;
         }
         .nv-platform-caption {
-            color: #718096;
+            color: #93a1a1;
             font-size: 0.85rem;
             letter-spacing: 0.025em;
             margin: 0 0 1.8rem;
         }
         div[data-testid="stForm"] {
-            background: rgba(255, 255, 255, 0.94);
-            border: 1px solid #d9e2ec;
+            background: rgba(7, 54, 66, 0.94);
+            border: 1px solid #586e75;
             border-radius: 14px;
             padding: 1.35rem 1.5rem;
-            box-shadow: 0 10px 28px rgba(16, 42, 67, 0.06);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
         }
         div[data-testid="stTabs"] button[role="tab"] {
-            color: #526579;
+            color: #93a1a1;
             font-weight: 650;
             padding: 0.85rem 1.1rem;
         }
         div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-            color: #087f70;
-            border-bottom-color: #087f70;
+            color: #2aa198;
+            border-bottom-color: #2aa198;
         }
         div.stButton > button[kind="primary"],
         div[data-testid="stFormSubmitButton"] button[kind="primary"] {
-            background: linear-gradient(120deg, #087f70, #075e54);
-            border: 0;
+            background: linear-gradient(120deg, #2aa198, #168b83);
+            border: 1px solid #2aa198;
             border-radius: 9px;
-            color: white;
+            color: #002b36;
             font-weight: 700;
             min-height: 2.7rem;
         }
         div.stButton > button[kind="primary"]:hover,
         div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {
-            background: #064e3b;
-            border-color: #064e3b;
-            color: white;
+            background: #2aa198;
+            border-color: #2aa198;
+            color: #002b36;
         }
         div[data-testid="stFileUploader"] section {
-            background: #f8fafc;
-            border: 1px dashed #9fb3c8;
+            background: #073642;
+            border: 1px dashed #2aa198;
             border-radius: 10px;
         }
         </style>

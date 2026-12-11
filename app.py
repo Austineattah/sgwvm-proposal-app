@@ -6305,6 +6305,7 @@ def _render_authenticated_tenant_support(
 
 
 def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str) -> None:
+    _apply_tenant_ui_theme(tenant)
     _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
     _ui_language = _portal_ui_language(_portal_lang)
     _language_key = _tenant_key(tenant_slug, "internal", "language_override")
@@ -6504,6 +6505,86 @@ def _render_vendor_portal(
         tenant_slug=tenant_slug,
         key_prefix=f"tenant:{tenant_slug}:vendor",
         intake_type=intake_type,
+    )
+
+
+def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
+    """Apply a supported tenant theme, defaulting safely for legacy records."""
+    theme = db.normalize_tenant_ui_theme(tenant.get("ui_theme"))
+    palettes = {
+        "dark_2026": {
+            "background": "#070d19",
+            "surface": "#0f172a",
+            "text": "#f8fafc",
+            "muted": "#cbd5e1",
+            "accent": "#38bdf8",
+            "border": "#334155",
+        },
+        "dark_high_contrast": {
+            "background": "#000000",
+            "surface": "#111111",
+            "text": "#ffffff",
+            "muted": "#f0f0f0",
+            "accent": "#ffff00",
+            "border": "#ffffff",
+        },
+        "solarized_dark": {
+            "background": "#002b36",
+            "surface": "#073642",
+            "text": "#fdf6e3",
+            "muted": "#93a1a1",
+            "accent": "#2aa198",
+            "border": "#586e75",
+        },
+        "light_high_contrast": {
+            "background": "#ffffff",
+            "surface": "#f2f2f2",
+            "text": "#000000",
+            "muted": "#333333",
+            "accent": "#0000aa",
+            "border": "#000000",
+        },
+    }
+    colors = palettes[theme]
+    st.markdown(
+        f"""
+        <style>
+        .stApp {{
+            background: {colors["background"]} !important;
+            color: {colors["text"]} !important;
+        }}
+        .stApp :is(p, label, h1, h2, h3, h4, h5, h6, [data-testid="stMarkdownContainer"]) {{
+            color: {colors["text"]} !important;
+        }}
+        .stApp [data-testid="stCaptionContainer"] {{
+            color: {colors["muted"]} !important;
+        }}
+        .stApp [data-testid="stForm"],
+        .stApp [data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {colors["surface"]} !important;
+            border-color: {colors["border"]} !important;
+        }}
+        .stApp input, .stApp textarea,
+        .stApp [data-baseweb="select"] > div,
+        .stApp [data-baseweb="input"] > div {{
+            background: {colors["surface"]} !important;
+            border-color: {colors["border"]} !important;
+            color: {colors["text"]} !important;
+        }}
+        .stApp button {{
+            border-color: {colors["border"]} !important;
+            color: {colors["text"]} !important;
+        }}
+        .stApp a, .stApp [role="tab"][aria-selected="true"] {{
+            color: {colors["accent"]} !important;
+        }}
+        .stApp [data-testid="stTable"],
+        .stApp [data-testid="stDataFrame"] {{
+            color: {colors["text"]} !important;
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
     )
 
 
@@ -7914,6 +7995,13 @@ display: none !important;
             {"Field": "Executive Chief Notification Node", "Value": str(_draft.get("admin_email", ""))},
             {"Field": "Custom Portal Banner Title", "Value": str(_draft.get("custom_title", ""))},
             {"Field": "Sub-Package", "Value": str(_draft.get("sub_package", ""))},
+            {
+                "Field": "Tenant UI Theme",
+                "Value": db.TENANT_UI_THEMES.get(
+                    db.normalize_tenant_ui_theme(_draft.get("ui_theme")),
+                    db.TENANT_UI_THEMES[db.DEFAULT_TENANT_UI_THEME],
+                ),
+            },
         ]
         st.table(_summary_rows)
         _rev_col_edit, _rev_col_confirm = st.columns(2)
@@ -8060,6 +8148,7 @@ display: none !important;
                                 "admin_email": str(_t_rec.get("admin_email") or ""),
                                 "custom_title": str(_t_rec.get("custom_portal_heading") or st.session_state.get("custom_portal_heading") or ""),
                                 "sub_package": str(_t_rec.get("sub_package") or ""),
+                                "ui_theme": db.normalize_tenant_ui_theme(_t_rec.get("ui_theme")),
                             }
                     except Exception as _lk_exc:
                         logging.exception("Returning tenant lookup failed for %s.", _q_raw)
@@ -8143,6 +8232,9 @@ display: none !important;
             if _draft_seed.get("sub_package") in _tier_options
             else 0
         )
+        _theme_options = tuple(db.TENANT_UI_THEMES)
+        _theme_seed = db.normalize_tenant_ui_theme(_draft_seed.get("ui_theme"))
+        _theme_idx = _theme_options.index(_theme_seed)
         _onboarding_process_label = html.escape(_otxt("onboarding_process_banner_label", "ONBOARDING PROCESS"))
         st.markdown(f'<div class="nv-panel-fade" style="background: #000000; border: 1px solid rgba(251, 191, 36, 0.45); border-left: 5px solid #fbbf24; border-radius: 10px; padding: 14px 20px; margin: 20px 0 22px 0; text-align: center; font-weight: 800; font-size: 1.02rem; line-height: 1.45; letter-spacing: 0.1em; color: #fde047;"><span style="margin-right: 12px;">👉</span>{_onboarding_process_label}<span style="margin-left: 12px;">👇</span></div>', unsafe_allow_html=True)
         _step1_title = _otxt("onboarding_step1_heading", "Step 1: Organizational Classification & Domain Setup")
@@ -8270,6 +8362,14 @@ display: none !important;
                     type=["png", "jpg", "jpeg"],
                     help=_get_help_text("institutional_logo"),
                 )
+                ui_theme = st.selectbox(
+                    "Tenant UI theme",
+                    options=_theme_options,
+                    index=_theme_idx,
+                    format_func=lambda theme: db.TENANT_UI_THEMES[theme],
+                    key=f"nv_onboard_ui_theme_{_seed_nonce}",
+                    help="Choose the visual theme for this tenant's internal workspace.",
+                )
 
             st.markdown('<div class="nv-review-verify-wrap">', unsafe_allow_html=True)
             _cb_col, _q_col = st.columns([0.82, 0.18])
@@ -8306,6 +8406,7 @@ display: none !important;
                     "admin_email": admin_email.strip(),
                     "custom_title": custom_title_input.strip(),
                     "sub_package": sub_package,
+                    "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
                 }
                 st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
                 _persist_client_working_environment(_live_draft_snapshot)
@@ -8320,6 +8421,10 @@ display: none !important;
     if "admin_email" not in locals(): admin_email = str((st.session_state.get("onboarding_draft_payload") or {}).get("admin_email") or st.session_state.get("admin_email") or "")
     if "custom_title_input" not in locals(): custom_title_input = str((st.session_state.get("onboarding_draft_payload") or {}).get("custom_title") or st.session_state.get("custom_portal_heading") or "")
     if "sub_package" not in locals(): sub_package = str((st.session_state.get("onboarding_draft_payload") or {}).get("sub_package") or st.session_state.get("sub_package") or "")
+    if "ui_theme" not in locals():
+        ui_theme = db.normalize_tenant_ui_theme(
+            (st.session_state.get("onboarding_draft_payload") or {}).get("ui_theme")
+        )
     if submitted or confirm_final_onboard:
         if confirm_final_onboard and st.session_state.get("onboarding_draft_payload"):
             _d = st.session_state["onboarding_draft_payload"]
@@ -8331,6 +8436,7 @@ display: none !important;
             admin_email = _d["admin_email"]
             custom_title_input = _d["custom_title"]
             sub_package = _d["sub_package"]
+            ui_theme = db.normalize_tenant_ui_theme(_d.get("ui_theme"))
         else:
             org = corp_name.strip()
             email = corp_email.strip()
@@ -8353,6 +8459,7 @@ display: none !important;
                 "address": address,
                 "custom_title": custom_title_input.strip(),
                 "sub_package": sub_package,
+                "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
             }
             st.session_state["onboarding_draft_logo"] = uploaded_logo
             st.session_state["onboarding_legal_consent_verified"] = bool(legal_consent_accepted)
@@ -8415,6 +8522,7 @@ display: none !important;
                         "country_code": _onboard_country_code,
                         "currency_code": _onboard_currency_code,
                         "language_code": _onboard_language_code,
+                        "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
                         "confirm_similar_name": _confirm_similar_name,
                     }
                 )
