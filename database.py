@@ -95,6 +95,9 @@ class _LazySessionLocal:
     def __call__(self, *args, **kwargs):
         return self._factory()(*args, **kwargs)
 
+    def __getattr__(self, name):
+        return getattr(self._factory(), name)
+
 
 SessionLocal = _LazySessionLocal()
 
@@ -580,6 +583,10 @@ _TABLE_COLUMNS = {
         ("submitted_by", "TEXT", 0, None),
         ("submitted_at", "TEXT", 0, None),
         ("document_ciphertext", "BLOB", 0, None),
+        ("tin_number", "TEXT", 0, None),
+        ("sector", "TEXT", 0, None),
+        ("statutory_declaration_accepted", "INTEGER", 0, None),
+        ("compliance_declared_at", "TEXT", 0, None),
     ),
     "unsolicited_proposals": (
         ("submission_id", "TEXT", 1, None),
@@ -591,6 +598,10 @@ _TABLE_COLUMNS = {
         ("document_filename", "TEXT", 0, None),
         ("document_sha256", "TEXT", 0, None),
         ("submitted_at", "TEXT", 0, None),
+        ("tin_number", "TEXT", 0, None),
+        ("sector", "TEXT", 0, None),
+        ("statutory_declaration_accepted", "INTEGER", 0, None),
+        ("compliance_declared_at", "TEXT", 0, None),
     ),
     "departmental_review_dossiers": (
         ("id", "INTEGER", 1, None),
@@ -740,6 +751,11 @@ _TABLE_COLUMNS = {
         ("payment_reference", "TEXT", 0, None),
         ("proposal_title", "TEXT", 0, None),
         ("clearance_status", "TEXT", 0, None),
+        ("cac_registration_number", "TEXT", 0, None),
+        ("tin_number", "TEXT", 0, None),
+        ("sector", "TEXT", 0, None),
+        ("statutory_declaration_accepted", "INTEGER", 0, None),
+        ("compliance_declared_at", "TEXT", 0, None),
     ),
     "tenant_payment_verifications": (
         ("id", "INTEGER", 1, None),
@@ -898,7 +914,11 @@ _CREATE_TABLES = (
         routing_basis TEXT NOT NULL,
         submitted_by TEXT NOT NULL,
         submitted_at TEXT NOT NULL,
-        document_ciphertext BLOB NOT NULL
+        document_ciphertext BLOB NOT NULL,
+        tin_number TEXT,
+        sector TEXT,
+        statutory_declaration_accepted INTEGER,
+        compliance_declared_at TEXT
     )
     """,
     """
@@ -915,7 +935,11 @@ _CREATE_TABLES = (
         proposal_title TEXT NOT NULL,
         document_filename TEXT NOT NULL,
         document_sha256 TEXT NOT NULL,
-        submitted_at TEXT NOT NULL
+        submitted_at TEXT NOT NULL,
+        tin_number TEXT,
+        sector TEXT,
+        statutory_declaration_accepted INTEGER,
+        compliance_declared_at TEXT
     )
     """,
     """
@@ -1142,7 +1166,12 @@ _CREATE_TABLES = (
         email TEXT,
         payment_reference TEXT,
         proposal_title TEXT,
-        clearance_status TEXT
+        clearance_status TEXT,
+        cac_registration_number TEXT,
+        tin_number TEXT,
+        sector TEXT,
+        statutory_declaration_accepted INTEGER,
+        compliance_declared_at TEXT
     )
     """,
     """
@@ -1227,7 +1256,14 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 
 
 _ORDER_INSENSITIVE_TABLES = frozenset(
-    {"tenant_gateway_configs", "tenant_corporate_lodgments", "tenant_tenders"}
+    {
+        "tenant_gateway_configs",
+        "tenant_corporate_lodgments",
+        "tenant_tenders",
+        "physical_proposals",
+        "unsolicited_proposals",
+        "clearance_passes",
+    }
 )
 
 
@@ -1400,6 +1436,41 @@ def _migrate_database_schema(connection: sqlite3.Connection) -> None:
             CREATE INDEX IF NOT EXISTS idx_unsolicited_proposals_tenant_submitted
             ON unsolicited_proposals (tenant_slug, submitted_at DESC, submission_id)
             """)
+
+    optional_proposal_columns = {
+        "physical_proposals": (
+            ("tin_number", "TEXT"),
+            ("sector", "TEXT"),
+            ("statutory_declaration_accepted", "INTEGER"),
+            ("compliance_declared_at", "TEXT"),
+        ),
+        "unsolicited_proposals": (
+            ("tin_number", "TEXT"),
+            ("sector", "TEXT"),
+            ("statutory_declaration_accepted", "INTEGER"),
+            ("compliance_declared_at", "TEXT"),
+        ),
+        "clearance_passes": (
+            ("cac_registration_number", "TEXT"),
+            ("tin_number", "TEXT"),
+            ("sector", "TEXT"),
+            ("statutory_declaration_accepted", "INTEGER"),
+            ("compliance_declared_at", "TEXT"),
+        ),
+    }
+    for table_name, columns in optional_proposal_columns.items():
+        existing_columns = {
+            row["name"]
+            for row in connection.execute(
+                f'PRAGMA table_info("{table_name}")'
+            ).fetchall()
+        }
+        for column_name, column_type in columns:
+            if column_name not in existing_columns:
+                connection.execute(
+                    f'ALTER TABLE "{table_name}" ADD COLUMN "{column_name}" {column_type}'
+                )
+                existing_columns.add(column_name)
 
     gateway_columns = {
         row["name"]
@@ -2150,6 +2221,261 @@ def delete_tenant_activity(
         return True
 
 
+def _normalize_proposal_duplicate_value(value: Any, *, organization: bool = False) -> str:
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+    tokens = normalized.split()
+    if organization:
+        tokens = [
+            token
+            for token in tokens
+            if token not in {"ltd", "limited", "plc", "inc", "llc", "corp", "corporation", "co"}
+        ]
+    return " ".join(tokens)
+
+
+def normalize_proposal_duplicate_fields(
+    cac_registration_number: str | None,
+    organization_name: str | None,
+    proposal_title: str | None,
+) -> dict[str, str]:
+    """Return canonical CAC, organization, and title values for duplicate lookup."""
+    return {
+        "cac_registration_number": _normalize_proposal_duplicate_value(
+            cac_registration_number
+        ),
+        "organization_name": _normalize_proposal_duplicate_value(
+            organization_name,
+            organization=True,
+        ),
+        "proposal_title": _normalize_proposal_duplicate_value(proposal_title),
+    }
+
+
+def _find_tenant_proposal_duplicates(
+    connection: sqlite3.Connection,
+    table: str,
+    reference_column: str,
+    tenant_slug: str,
+    document_sha256: str | None,
+    cac_registration_number: str | None,
+    organization_name: str | None,
+    proposal_title: str | None,
+) -> list[dict[str, Any]]:
+    allowed_tables = {
+        "physical_proposals": ("tracking_id",),
+        "unsolicited_proposals": ("submission_id",),
+    }
+    if table not in allowed_tables or reference_column not in allowed_tables[table]:
+        raise ValueError("Unsupported proposal duplicate lookup.")
+    try:
+        columns = {
+            str(row["name"])
+            for row in connection.execute(f'PRAGMA table_info("{table}")').fetchall()
+        }
+        required_columns = {"tenant_slug", reference_column}
+        if not required_columns.issubset(columns):
+            return []
+        optional_columns = (
+            "organization_name",
+            "cac_registration_number",
+            "proposal_title",
+            "document_sha256",
+            "submitted_at",
+        )
+        selected = [reference_column, *[name for name in optional_columns if name in columns]]
+        order_by = "submitted_at DESC" if "submitted_at" in columns else reference_column
+        rows = connection.execute(
+            f'SELECT {", ".join(selected)} FROM "{table}" '
+            f'WHERE tenant_slug = ? ORDER BY {order_by}',
+            (tenant_slug,),
+        ).fetchall()
+    except sqlite3.Error:
+        logging.info("Proposal duplicate lookup unavailable for %s.", table, exc_info=True)
+        return []
+
+    candidate_hash = str(document_sha256 or "").strip().lower()
+    candidate_cac = _normalize_proposal_duplicate_value(cac_registration_number)
+    candidate_org = _normalize_proposal_duplicate_value(
+        organization_name,
+        organization=True,
+    )
+    candidate_title = _normalize_proposal_duplicate_value(proposal_title)
+    matches: list[dict[str, Any]] = []
+    for row in rows:
+        record = dict(row)
+        hash_match = bool(
+            candidate_hash
+            and "document_sha256" in columns
+            and str(record.get("document_sha256") or "").strip().lower() == candidate_hash
+        )
+        title_match = bool(
+            candidate_title
+            and "proposal_title" in columns
+            and _normalize_proposal_duplicate_value(record.get("proposal_title"))
+            == candidate_title
+        )
+        cac_match = bool(
+            candidate_cac
+            and "cac_registration_number" in columns
+            and _normalize_proposal_duplicate_value(record.get("cac_registration_number"))
+            == candidate_cac
+        )
+        org_match = bool(
+            candidate_org
+            and "organization_name" in columns
+            and _normalize_proposal_duplicate_value(
+                record.get("organization_name"),
+                organization=True,
+            )
+            == candidate_org
+        )
+        metadata_match = title_match and (cac_match or org_match)
+        if not hash_match and not metadata_match:
+            continue
+        match_types = []
+        if hash_match:
+            match_types.append("document_hash")
+        if metadata_match:
+            match_types.append("organization_and_title")
+        matches.append(
+            {
+                "reference": str(record.get(reference_column) or ""),
+                "tracking_id": str(record.get(reference_column) or ""),
+                "proposal_title": str(record.get("proposal_title") or ""),
+                "organization_name": str(record.get("organization_name") or ""),
+                "cac_registration_number": str(
+                    record.get("cac_registration_number") or ""
+                ),
+                "submitted_at": str(record.get("submitted_at") or "Not recorded"),
+                "document_sha256": str(record.get("document_sha256") or ""),
+                "match_type": " + ".join(match_types),
+                "source_type": table,
+            }
+        )
+    return matches
+
+
+def find_duplicate_physical_proposals(
+    tenant_slug: str,
+    document_sha256: str | None = None,
+    cac_registration_number: str | None = None,
+    organization_name: str | None = None,
+    proposal_title: str | None = None,
+) -> list[dict[str, Any]]:
+    """Find tenant-owned physical proposals matching the file or metadata."""
+    normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    with get_connection() as connection:
+        return _find_tenant_proposal_duplicates(
+            connection,
+            "physical_proposals",
+            "tracking_id",
+            normalized_slug,
+            document_sha256,
+            cac_registration_number,
+            organization_name,
+            proposal_title,
+        )
+
+
+def find_duplicate_unsolicited_proposals(
+    tenant_slug: str,
+    document_sha256: str | None = None,
+    cac_registration_number: str | None = None,
+    organization_name: str | None = None,
+    proposal_title: str | None = None,
+) -> list[dict[str, Any]]:
+    """Find tenant-owned unsolicited proposals matching the file or metadata."""
+    normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    with get_connection() as connection:
+        return _find_tenant_proposal_duplicates(
+            connection,
+            "unsolicited_proposals",
+            "submission_id",
+            normalized_slug,
+            document_sha256,
+            cac_registration_number,
+            organization_name,
+            proposal_title,
+        )
+
+
+def _record_proposal_duplicate_event_in_connection(
+    connection: sqlite3.Connection,
+    tenant_slug: str,
+    source_type: str,
+    actor: str,
+    matches: list[Mapping[str, Any]],
+    *,
+    overridden: bool,
+    actor_role: str,
+    ip_or_session: str,
+) -> None:
+    action = "PROPOSAL_DUPLICATE_OVERRIDE" if overridden else "PROPOSAL_DUPLICATE_BLOCKED"
+    activity_type = (
+        "proposal_duplicate_override" if overridden else "proposal_duplicate_blocked"
+    )
+    references = [
+        str(match.get("reference") or match.get("tracking_id") or "")
+        for match in matches
+    ]
+    details = {
+        "source_type": source_type,
+        "match_count": len(matches),
+        "prior_references": references,
+        "overridden": overridden,
+    }
+    _insert_tenant_activity(
+        connection,
+        tenant_slug,
+        activity_type,
+        (
+            f"{'Confirmed' if overridden else 'Blocked'} duplicate {source_type} "
+            f"submission; prior references: {', '.join(references) or 'unavailable'}."
+        ),
+        actor,
+    )
+    _insert_security_audit_event(
+        connection,
+        tenant_slug,
+        actor_role,
+        action,
+        details,
+        ip_or_session,
+    )
+
+
+def record_proposal_duplicate_event(
+    tenant_slug: str,
+    source_type: str,
+    actor: str,
+    matches: list[Mapping[str, Any]],
+    *,
+    actor_role: str,
+    ip_or_session: str = "unknown",
+) -> None:
+    """Record a blocked duplicate attempt in tenant activity and security audit logs."""
+    normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    normalized_source = _required_text(source_type, "source_type").lower()
+    normalized_actor = _required_text(actor, "actor")
+    if normalized_source not in {"physical", "unsolicited"}:
+        raise ValueError("Unsupported proposal duplicate source.")
+    if not isinstance(matches, list) or not matches:
+        raise ValueError("At least one duplicate match is required.")
+    init_db()
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _record_proposal_duplicate_event_in_connection(
+            connection,
+            normalized_slug,
+            normalized_source,
+            normalized_actor,
+            matches,
+            overridden=False,
+            actor_role=actor_role,
+            ip_or_session=ip_or_session,
+        )
+
+
 def generate_physical_proposal_receipt_hash(
     proposal_data: dict[str, Any],
     document_bytes: bytes,
@@ -2185,6 +2511,7 @@ def create_physical_proposal(
     submitted_by: str,
     actor_role: str = "front_desk",
     ip_or_session: str = "unknown",
+    allow_duplicate: bool = False,
 ) -> dict[str, Any]:
     """Persist a tenant-scoped physical intake, receipt, audit, and outbox."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
@@ -2215,12 +2542,49 @@ def create_physical_proposal(
     directorate = _required_text(routed_directorate, "routed_directorate")
     normalized_basis = _required_text(routing_basis, "routing_basis")
     actor = _required_text(submitted_by, "submitted_by")
+    tin_number = str(proposal_data.get("tin_number") or "").strip()
+    sector_value = proposal_data.get("sector")
+    sector = (
+        _bounded_setting_text(sector_value, "sector", 100)
+        if sector_value is not None
+        else None
+    )
+    declaration_accepted = proposal_data.get("statutory_declaration_accepted")
+    if declaration_accepted is not None and not isinstance(declaration_accepted, bool):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    declared_at_value = proposal_data.get("compliance_declared_at")
+    declared_at = (
+        _required_text(declared_at_value, "compliance_declared_at")
+        if declared_at_value is not None
+        else (
+            datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if declaration_accepted
+            else None
+        )
+    )
+    if not isinstance(allow_duplicate, bool):
+        raise TypeError("allow_duplicate must be a boolean.")
     hash_metadata = {
         **fields,
         "tenant_slug": normalized_slug,
         "signature_verified": signature_verified,
         "document_filename": filename,
     }
+    compliance_metadata_keys = {
+        "tin_number",
+        "sector",
+        "statutory_declaration_accepted",
+        "compliance_declared_at",
+    }
+    if compliance_metadata_keys.intersection(proposal_data):
+        hash_metadata.update(
+            {
+                "tin_number": tin_number,
+                "sector": sector,
+                "statutory_declaration_accepted": declaration_accepted,
+                "compliance_declared_at": declared_at,
+            }
+        )
     receipt_hash = generate_physical_proposal_receipt_hash(
         hash_metadata,
         document_bytes,
@@ -2228,6 +2592,28 @@ def create_physical_proposal(
     document_hash = hashlib.sha256(document_bytes).hexdigest()
 
     init_db()
+    if not allow_duplicate:
+        existing_duplicates = find_duplicate_physical_proposals(
+            normalized_slug,
+            document_hash,
+            fields["cac_registration_number"],
+            fields["organization_name"],
+            fields["proposal_title"],
+        )
+        if existing_duplicates:
+            record_proposal_duplicate_event(
+                normalized_slug,
+                "physical",
+                actor,
+                existing_duplicates,
+                actor_role=actor_role,
+                ip_or_session=ip_or_session,
+            )
+            raise ValueError(
+                "A matching physical proposal already exists for this tenant. "
+                "Review the prior submission and explicitly confirm a duplicate."
+            )
+
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         tenant = connection.execute(
@@ -2237,6 +2623,44 @@ def create_physical_proposal(
         if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
             raise ValueError(
                 "This tenant is not active. Proposal intake is unavailable."
+            )
+
+        duplicate_matches = _find_tenant_proposal_duplicates(
+            connection,
+            "physical_proposals",
+            "tracking_id",
+            normalized_slug,
+            document_hash,
+            fields["cac_registration_number"],
+            fields["organization_name"],
+            fields["proposal_title"],
+        )
+        if duplicate_matches and not allow_duplicate:
+            _record_proposal_duplicate_event_in_connection(
+                connection,
+                normalized_slug,
+                "physical",
+                actor,
+                duplicate_matches,
+                overridden=False,
+                actor_role=actor_role,
+                ip_or_session=ip_or_session,
+            )
+            connection.commit()
+            raise ValueError(
+                "A matching physical proposal already exists for this tenant. "
+                "Review the prior submission and explicitly confirm a duplicate."
+            )
+        if duplicate_matches:
+            _record_proposal_duplicate_event_in_connection(
+                connection,
+                normalized_slug,
+                "physical",
+                actor,
+                duplicate_matches,
+                overridden=True,
+                actor_role=actor_role,
+                ip_or_session=ip_or_session,
             )
 
         tracking_id = f"NV-PHY-{uuid.uuid4().hex.upper()}"
@@ -2249,8 +2673,9 @@ def create_physical_proposal(
                 proposal_title, submission_date, signature_verified,
                 document_filename, document_sha256, receipt_hash,
                 routed_directorate, routing_basis, submitted_by, submitted_at,
-                document_ciphertext
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                document_ciphertext, tin_number, sector,
+                statutory_declaration_accepted, compliance_declared_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tracking_id,
@@ -2271,8 +2696,34 @@ def create_physical_proposal(
                 actor,
                 submitted_at,
                 document_ciphertext,
+                tin_number,
+                sector,
+                int(declaration_accepted) if declaration_accepted is not None else None,
+                declared_at,
             ),
         )
+        if sector:
+            connection.execute(
+                """
+                INSERT INTO departmental_review_dossiers (
+                    tenant_slug, tracking_id, source_type, organization_name,
+                    proposal_title, routed_directorate, sector, submitted_at,
+                    created_at
+                ) VALUES (?, ?, 'physical', ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(tenant_slug, tracking_id) DO UPDATE SET
+                    sector = excluded.sector
+                """,
+                (
+                    normalized_slug,
+                    tracking_id,
+                    fields["organization_name"],
+                    fields["proposal_title"],
+                    directorate,
+                    sector,
+                    submitted_at,
+                    submitted_at,
+                ),
+            )
 
         acknowledgement = (
             "Your proposal is acknowledged and due attention will be accorded "
@@ -2335,6 +2786,10 @@ def create_physical_proposal(
         "routing_basis": normalized_basis,
         "submitted_by": actor,
         "submitted_at": submitted_at,
+        "tin_number": tin_number,
+        "sector": sector,
+        "statutory_declaration_accepted": declaration_accepted,
+        "compliance_declared_at": declared_at,
     }
 
 
@@ -2349,7 +2804,9 @@ def get_physical_proposals(tenant_slug: str) -> list[dict[str, Any]]:
                    cac_registration_number, contact_phone, official_email,
                    proposal_title, submission_date, signature_verified,
                    document_filename, document_sha256, receipt_hash,
-                   routed_directorate, routing_basis, submitted_by, submitted_at
+                   routed_directorate, routing_basis, submitted_by, submitted_at,
+                   tin_number, sector, statutory_declaration_accepted,
+                   compliance_declared_at
             FROM physical_proposals
             WHERE tenant_slug = ?
             ORDER BY submitted_at DESC, tracking_id
@@ -2471,6 +2928,28 @@ def save_tenant_gateway_config(
 
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     init_db()
+    if not allow_duplicate:
+        existing_duplicates = find_duplicate_unsolicited_proposals(
+            normalized_slug,
+            normalized_hash,
+            cac_number,
+            organization,
+            title,
+        )
+        if existing_duplicates:
+            record_proposal_duplicate_event(
+                normalized_slug,
+                "unsolicited",
+                organization,
+                existing_duplicates,
+                actor_role="vendor",
+                ip_or_session="unsolicited_vendor_portal",
+            )
+            raise ValueError(
+                "A matching unsolicited proposal already exists for this tenant. "
+                "Review the prior submission and explicitly confirm a duplicate."
+            )
+
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         tenant = connection.execute(
@@ -2641,6 +3120,11 @@ def submit_corporate_lodgment(
     payment_reference: str,
     proposal_title: str,
     ip_or_session: str = "unknown",
+    cac_registration_number: str | None = None,
+    tin_number: str | None = None,
+    sector: str | None = None,
+    statutory_declaration_accepted: bool | None = None,
+    compliance_declared_at: str | None = None,
 ) -> str:
     """Create a locked clearance pass for executive review of a bank transfer."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
@@ -2653,6 +3137,35 @@ def submit_corporate_lodgment(
         150,
     )
     normalized_title = _bounded_setting_text(proposal_title, "proposal_title", 250)
+    cac_number = (
+        _bounded_setting_text(cac_registration_number, "cac_registration_number", 100)
+        if cac_registration_number is not None
+        else None
+    )
+    normalized_tin = (
+        _bounded_setting_text(tin_number, "tin_number", 100)
+        if tin_number is not None
+        else None
+    )
+    normalized_sector = (
+        _bounded_setting_text(sector, "sector", 100)
+        if sector is not None
+        else None
+    )
+    if statutory_declaration_accepted is not None and not isinstance(
+        statutory_declaration_accepted,
+        bool,
+    ):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    declared_at = (
+        _required_text(compliance_declared_at, "compliance_declared_at")
+        if compliance_declared_at is not None
+        else (
+            datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if statutory_declaration_accepted
+            else None
+        )
+    )
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]{2,149}", normalized_reference):
         raise ValueError(
             "The transfer reference must be 3-150 letters, digits, or /_- characters."
@@ -2739,8 +3252,10 @@ def submit_corporate_lodgment(
             """
             INSERT INTO clearance_passes (
                 qr_pass_id, tenant_slug, rfq_code, vendor_name, email,
-                payment_reference, proposal_title, clearance_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_PAYMENT_REVIEW')
+                payment_reference, proposal_title, clearance_status,
+                cac_registration_number, tin_number, sector,
+                statutory_declaration_accepted, compliance_declared_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_PAYMENT_REVIEW', ?, ?, ?, ?, ?)
             """,
             (
                 pass_id,
@@ -2750,6 +3265,15 @@ def submit_corporate_lodgment(
                 normalized_email,
                 normalized_reference,
                 normalized_title,
+                cac_number,
+                normalized_tin,
+                normalized_sector,
+                (
+                    int(statutory_declaration_accepted)
+                    if statutory_declaration_accepted is not None
+                    else None
+                ),
+                declared_at,
             ),
         )
         connection.execute(
@@ -3646,19 +4170,45 @@ def record_unsolicited_proposal(
     document_filename: str,
     document_sha256: str,
     tax_identification_number: str = "",
+    allow_duplicate: bool = False,
+    sector: str | None = None,
+    statutory_declaration_accepted: bool | None = None,
+    compliance_declared_at: str | None = None,
+    tin_number: str | None = None,
 ) -> dict[str, Any]:
     """Index encrypted unsolicited dossier metadata for the executive proposal hub."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
     normalized_submission_id = _required_text(submission_id, "submission_id")
     organization = _required_text(organization_name, "organization_name")
     cac_number = _required_text(cac_registration_number, "cac_registration_number")
-    tax_id = str(tax_identification_number or "").strip()
+    tax_id = str(tin_number or tax_identification_number or "").strip()
+    normalized_sector = (
+        _bounded_setting_text(sector, "sector", 100)
+        if sector is not None
+        else None
+    )
+    if statutory_declaration_accepted is not None and not isinstance(
+        statutory_declaration_accepted,
+        bool,
+    ):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    declared_at = (
+        _required_text(compliance_declared_at, "compliance_declared_at")
+        if compliance_declared_at is not None
+        else (
+            datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if statutory_declaration_accepted
+            else None
+        )
+    )
     title = _required_text(proposal_title, "proposal_title")
     filename = _required_text(document_filename, "document_filename")
     filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
     normalized_hash = _required_text(document_sha256, "document_sha256").lower()
     if not re.fullmatch(r"[a-f0-9]{64}", normalized_hash):
         raise ValueError("document_sha256 must be a SHA-256 hexadecimal digest.")
+    if not isinstance(allow_duplicate, bool):
+        raise TypeError("allow_duplicate must be a boolean.")
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     init_db()
     with get_connection() as connection:
@@ -3669,13 +4219,52 @@ def record_unsolicited_proposal(
         ).fetchone()
         if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
             raise ValueError("Proposal intake requires an active tenant.")
+        duplicate_matches = _find_tenant_proposal_duplicates(
+            connection,
+            "unsolicited_proposals",
+            "submission_id",
+            normalized_slug,
+            normalized_hash,
+            cac_number,
+            organization,
+            title,
+        )
+        if duplicate_matches and not allow_duplicate:
+            _record_proposal_duplicate_event_in_connection(
+                connection,
+                normalized_slug,
+                "unsolicited",
+                organization,
+                duplicate_matches,
+                overridden=False,
+                actor_role="vendor",
+                ip_or_session="unsolicited_vendor_portal",
+            )
+            connection.commit()
+            raise ValueError(
+                "A matching unsolicited proposal already exists for this tenant. "
+                "Review the prior submission and explicitly confirm a duplicate."
+            )
+        if duplicate_matches:
+            _record_proposal_duplicate_event_in_connection(
+                connection,
+                normalized_slug,
+                "unsolicited",
+                organization,
+                duplicate_matches,
+                overridden=True,
+                actor_role="vendor",
+                ip_or_session="unsolicited_vendor_portal",
+            )
         connection.execute(
             """
             INSERT INTO unsolicited_proposals (
                 submission_id, tenant_slug, organization_name,
                 cac_registration_number, tax_identification_number,
-                proposal_title, document_filename, document_sha256, submitted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                proposal_title, document_filename, document_sha256, submitted_at,
+                tin_number, sector, statutory_declaration_accepted,
+                compliance_declared_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 normalized_submission_id,
@@ -3687,6 +4276,14 @@ def record_unsolicited_proposal(
                 filename,
                 normalized_hash,
                 timestamp,
+                tax_id,
+                normalized_sector,
+                (
+                    int(statutory_declaration_accepted)
+                    if statutory_declaration_accepted is not None
+                    else None
+                ),
+                declared_at,
             ),
         )
         _insert_tenant_activity(
@@ -3705,6 +4302,10 @@ def record_unsolicited_proposal(
         "organization_name": organization,
         "cac_registration_number": cac_number,
         "tax_identification_number": tax_id,
+        "tin_number": tax_id,
+        "sector": normalized_sector,
+        "statutory_declaration_accepted": statutory_declaration_accepted,
+        "compliance_declared_at": declared_at,
         "proposal_title": title,
         "document_filename": filename,
         "document_sha256": normalized_hash,
@@ -3722,10 +4323,11 @@ def get_tenant_governance_proposals(tenant_slug: str) -> list[dict[str, Any]]:
             WITH all_proposals AS (
                 SELECT tracking_id, tenant_slug, organization_name,
                        proposal_title, submission_date,
-                       cac_registration_number, NULL AS tax_identification_number,
+                       cac_registration_number,
+                       NULLIF(tin_number, '') AS tax_identification_number,
                        official_email, contact_phone, routed_directorate,
                        receipt_hash, submitted_at, 'physical' AS source_type,
-                       NULL AS executive_summary
+                       NULL AS executive_summary, sector
                 FROM physical_proposals
                 WHERE tenant_slug = ?
                 UNION ALL
@@ -3733,13 +4335,14 @@ def get_tenant_governance_proposals(tenant_slug: str) -> list[dict[str, Any]]:
                        proposal_title, submitted_at, cac_registration_number,
                        tax_identification_number, NULL, NULL,
                        'Unsolicited Vendor Intake', document_sha256, submitted_at,
-                       'unsolicited', NULL
+                       'unsolicited', NULL, sector
                 FROM unsolicited_proposals
                 WHERE tenant_slug = ?
                 UNION ALL
                 SELECT qr_pass_id, tenant_slug, vendor_name, proposal_title,
-                       NULL, NULL, NULL, email, NULL, 'Solicited Vendor Intake',
-                       NULL, NULL, 'solicited', NULL
+                       NULL, cac_registration_number, tin_number, email, NULL,
+                       'Solicited Vendor Intake', NULL, NULL, 'solicited', NULL,
+                       sector
                 FROM clearance_passes
                 WHERE tenant_slug = ? AND clearance_status = 'DOSSIER_SUBMITTED'
             )
@@ -3749,7 +4352,7 @@ def get_tenant_governance_proposals(tenant_slug: str) -> list[dict[str, Any]]:
                    proposal.tax_identification_number, proposal.official_email,
                    proposal.contact_phone, proposal.routed_directorate,
                    proposal.receipt_hash, proposal.submitted_at,
-                   proposal.source_type, proposal.executive_summary,
+                   proposal.source_type, proposal.executive_summary, proposal.sector,
                    COALESCE(governance.status, 'RECEIVED') AS governance_status,
                    appraisal.signoff_status AS departmental_signoff_status,
                    appraisal.directorate AS appraised_by_directorate,
@@ -3776,6 +4379,7 @@ def save_departmental_review_dossier(
     proposal_title: str,
     routed_directorate: str,
     submitted_at: str = "",
+    sector: str | None = None,
 ) -> dict[str, Any]:
     """Create/update a tenant-owned directorate queue record."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
@@ -3787,6 +4391,11 @@ def save_departmental_review_dossier(
     title = _required_text(proposal_title, "proposal_title")
     directorate = _required_text(routed_directorate, "routed_directorate")
     submitted = str(submitted_at or "").strip()
+    normalized_sector = (
+        _bounded_setting_text(sector, "sector", 100)
+        if sector is not None
+        else ""
+    )
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     proposal_exists = any(
@@ -3817,12 +4426,16 @@ def save_departmental_review_dossier(
             INSERT INTO departmental_review_dossiers (
                 tenant_slug, tracking_id, source_type, organization_name,
                 proposal_title, routed_directorate, sector, submitted_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(tenant_slug, tracking_id) DO UPDATE SET
                 source_type = excluded.source_type,
                 organization_name = excluded.organization_name,
                 proposal_title = excluded.proposal_title,
                 routed_directorate = excluded.routed_directorate,
+                sector = CASE
+                    WHEN excluded.sector != '' THEN excluded.sector
+                    ELSE departmental_review_dossiers.sector
+                END,
                 submitted_at = excluded.submitted_at
             """,
             (
@@ -3832,6 +4445,7 @@ def save_departmental_review_dossier(
                 organization,
                 title,
                 directorate,
+                normalized_sector,
                 submitted,
                 timestamp,
             ),
@@ -6065,16 +6679,56 @@ def create_clearance_pass(pass_data: dict[str, Any]) -> dict[str, Any]:
         _required_text(pass_data.get("proposal_title"), "proposal_title"),
         _required_text(pass_data.get("clearance_status"), "clearance_status"),
     )
+    cac_number = (
+        _bounded_setting_text(
+            pass_data["cac_registration_number"],
+            "cac_registration_number",
+            100,
+        )
+        if pass_data.get("cac_registration_number") is not None
+        else None
+    )
+    tin_number = (
+        _bounded_setting_text(pass_data["tin_number"], "tin_number", 100)
+        if pass_data.get("tin_number") is not None
+        else None
+    )
+    sector = (
+        _bounded_setting_text(pass_data["sector"], "sector", 100)
+        if pass_data.get("sector") is not None
+        else None
+    )
+    declaration = pass_data.get("statutory_declaration_accepted")
+    if declaration is not None and not isinstance(declaration, bool):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    declared_at = (
+        _required_text(pass_data["compliance_declared_at"], "compliance_declared_at")
+        if pass_data.get("compliance_declared_at") is not None
+        else (
+            datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if declaration
+            else None
+        )
+    )
     init_db()
     with get_connection() as connection:
         connection.execute(
             """
             INSERT INTO clearance_passes (
                 qr_pass_id, tenant_slug, rfq_code, vendor_name, email,
-                payment_reference, proposal_title, clearance_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                payment_reference, proposal_title, clearance_status,
+                cac_registration_number, tin_number, sector,
+                statutory_declaration_accepted, compliance_declared_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            values,
+            values
+            + (
+                cac_number,
+                tin_number,
+                sector,
+                int(declaration) if declaration is not None else None,
+                declared_at,
+            ),
         )
         register_vendor_in_connection(
             connection,
@@ -6085,7 +6739,9 @@ def create_clearance_pass(pass_data: dict[str, Any]) -> dict[str, Any]:
         )
         row = connection.execute(
             "SELECT qr_pass_id, tenant_slug, rfq_code, vendor_name, email, "
-            "payment_reference, proposal_title, clearance_status "
+            "payment_reference, proposal_title, clearance_status, "
+            "cac_registration_number, tin_number, sector, "
+            "statutory_declaration_accepted, compliance_declared_at "
             "FROM clearance_passes WHERE qr_pass_id = ?",
             (values[0],),
         ).fetchone()
@@ -6203,7 +6859,9 @@ def get_clearance_pass(
     with get_connection() as connection:
         row = connection.execute(
             "SELECT qr_pass_id, tenant_slug, rfq_code, vendor_name, email, "
-            "payment_reference, proposal_title, clearance_status "
+            "payment_reference, proposal_title, clearance_status, "
+            "cac_registration_number, tin_number, sector, "
+            "statutory_declaration_accepted, compliance_declared_at "
             "FROM clearance_passes WHERE qr_pass_id = ? AND tenant_slug = ?",
             (normalized_pass_id, normalized_slug),
         ).fetchone()
@@ -6214,19 +6872,74 @@ def update_clearance_status(
     qr_pass_id: str,
     tenant_slug: str,
     clearance_status: str,
+    cac_registration_number: str | None = None,
+    tin_number: str | None = None,
+    sector: str | None = None,
+    statutory_declaration_accepted: bool | None = None,
+    compliance_declared_at: str | None = None,
 ) -> bool:
     """Update a pass status only within its tenant namespace."""
-    values = (
-        _required_text(clearance_status, "clearance_status"),
-        _required_text(qr_pass_id, "qr_pass_id"),
-        _required_text(tenant_slug, "tenant_slug").lower(),
+    normalized_status = _required_text(clearance_status, "clearance_status")
+    normalized_pass_id = _required_text(qr_pass_id, "qr_pass_id")
+    normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    cac_number = (
+        _bounded_setting_text(cac_registration_number, "cac_registration_number", 100)
+        if cac_registration_number is not None
+        else None
+    )
+    normalized_tin = (
+        _bounded_setting_text(tin_number, "tin_number", 100)
+        if tin_number is not None
+        else None
+    )
+    normalized_sector = (
+        _bounded_setting_text(sector, "sector", 100)
+        if sector is not None
+        else None
+    )
+    if statutory_declaration_accepted is not None and not isinstance(
+        statutory_declaration_accepted,
+        bool,
+    ):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    declared_at = (
+        _required_text(compliance_declared_at, "compliance_declared_at")
+        if compliance_declared_at is not None
+        else (
+            datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if statutory_declaration_accepted
+            else None
+        )
     )
     init_db()
     with get_connection() as connection:
         cursor = connection.execute(
-            "UPDATE clearance_passes SET clearance_status = ? "
-            "WHERE qr_pass_id = ? AND tenant_slug = ?",
-            values,
+            """
+            UPDATE clearance_passes
+            SET clearance_status = ?,
+                cac_registration_number = COALESCE(?, cac_registration_number),
+                tin_number = COALESCE(?, tin_number),
+                sector = COALESCE(?, sector),
+                statutory_declaration_accepted = COALESCE(
+                    ?, statutory_declaration_accepted
+                ),
+                compliance_declared_at = COALESCE(?, compliance_declared_at)
+            WHERE qr_pass_id = ? AND tenant_slug = ?
+            """,
+            (
+                normalized_status,
+                cac_number,
+                normalized_tin,
+                normalized_sector,
+                (
+                    int(statutory_declaration_accepted)
+                    if statutory_declaration_accepted is not None
+                    else None
+                ),
+                declared_at,
+                normalized_pass_id,
+                normalized_slug,
+            ),
         )
     return cursor.rowcount > 0
 

@@ -60,6 +60,13 @@ _TENANT_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}\Z")
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _CLEARANCE_ACTIVE_STATUS = "PAYMENT_VERIFIED"
 _CLEARANCE_SUBMITTED_STATUS = "DOSSIER_SUBMITTED"
+_PROPOSAL_SECTORS = (
+    "Food / Consumables",
+    "Engineering / Infrastructure",
+    "Private Security",
+    "IT & Software",
+    "Other / Not specified",
+)
 PRODUCTION_BASE_URL = "https://nexusvault-proposal-enterprise-connect.streamlit.app"
 _EXECUTIVE_SCORE_OUTLIER_THRESHOLD = 20
 _AI_PROMPT_INJECTION_PATTERNS = (
@@ -94,6 +101,13 @@ _AI_PROMPT_INJECTION_PATTERNS = (
     re.compile(r"\bact\s+as\s+(?:an?\s+)?", re.IGNORECASE),
 )
 _AI_INJECTION_REDACTION = "[UNTRUSTED INSTRUCTION REMOVED]"
+
+
+def _normalize_tin_number(value: str) -> str:
+    normalized = re.sub(r"[\s-]+", "", str(value or ""))
+    if normalized and not re.fullmatch(r"\d{10}", normalized):
+        raise ValueError("Enter a valid 10-digit TIN, or leave the field blank.")
+    return normalized
 
 
 def _sanitize_ai_prompt_input_with_findings(raw_text: str) -> tuple[str, int]:
@@ -579,7 +593,21 @@ def _create_payment_verified_pass(
     proposal_title: str,
     amount_minor: int,
     ip_or_session: str = "unknown",
+    cac_registration_number: str | None = None,
+    tin_number: str | None = None,
+    sector: str | None = None,
+    statutory_declaration_accepted: bool | None = None,
+    compliance_declared_at: str | None = None,
 ) -> str:
+    if statutory_declaration_accepted is not None and not isinstance(
+        statutory_declaration_accepted,
+        bool,
+    ):
+        raise TypeError("statutory_declaration_accepted must be a boolean or None.")
+    if statutory_declaration_accepted and compliance_declared_at is None:
+        compliance_declared_at = datetime.now(timezone.utc).isoformat(
+            timespec="seconds"
+        )
     pass_id = f"NV-QRPASS-{secrets.token_urlsafe(32)}"
     db.init_db()
 
@@ -619,8 +647,10 @@ def _create_payment_verified_pass(
             """
             INSERT INTO clearance_passes (
                 qr_pass_id, tenant_slug, rfq_code, vendor_name, email,
-                payment_reference, proposal_title, clearance_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                payment_reference, proposal_title, clearance_status,
+                cac_registration_number, tin_number, sector,
+                statutory_declaration_accepted, compliance_declared_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 pass_id,
@@ -631,6 +661,15 @@ def _create_payment_verified_pass(
                 payment_reference,
                 proposal_title,
                 _CLEARANCE_ACTIVE_STATUS,
+                cac_registration_number,
+                tin_number,
+                sector,
+                (
+                    int(statutory_declaration_accepted)
+                    if statutory_declaration_accepted is not None
+                    else None
+                ),
+                compliance_declared_at,
             ),
         )
         db.register_vendor_in_connection(
@@ -1128,7 +1167,11 @@ def _render_solicited_vendor_portal(
             "vendor_email": _widget_key(key_prefix, "vendor_email"),
             "payment_reference": _widget_key(key_prefix, "payment_reference"),
             "proposal_title": _widget_key(key_prefix, "proposal_title"),
+            "cac_registration_number": _widget_key(key_prefix, "solicited_cac"),
+            "tin_number": _widget_key(key_prefix, "solicited_tin"),
+            "sector": _widget_key(key_prefix, "solicited_sector"),
         }
+        _declaration_key = _widget_key(key_prefix, "solicited_statutory_declaration")
         _step1_saved = _sl_load_working_state(_step1_ws_key)
         if not isinstance(_step1_saved, dict):
             _step1_saved = _sl_get_draft(_step1_draft_name, scope_id=_step1_scope)
@@ -1136,7 +1179,15 @@ def _render_solicited_vendor_portal(
             _allowed_rfqs = set(tenders_by_id)
             if _step1_keys["rfq_code"] not in st.session_state and _step1_saved.get("rfq_code") in _allowed_rfqs:
                 st.session_state[_step1_keys["rfq_code"]] = _step1_saved["rfq_code"]
-            for _field in ("vendor_name", "vendor_email", "payment_reference", "proposal_title"):
+            for _field in (
+                "vendor_name",
+                "vendor_email",
+                "payment_reference",
+                "proposal_title",
+                "cac_registration_number",
+                "tin_number",
+                "sector",
+            ):
                 _wkey = _step1_keys[_field]
                 if _wkey not in st.session_state and _step1_saved.get(_field):
                     st.session_state[_wkey] = str(_step1_saved[_field])
@@ -1146,6 +1197,7 @@ def _render_solicited_vendor_portal(
             _sl_clear_working_state(_step1_ws_key)
             for _wkey in _step1_keys.values():
                 st.session_state.pop(_wkey, None)
+            st.session_state.pop(_declaration_key, None)
 
         with st.form(key=_widget_key(key_prefix, "solicited_step1_form")):
             rfq_code = st.selectbox(
@@ -1185,6 +1237,29 @@ def _render_solicited_vendor_portal(
                 key=_step1_keys["proposal_title"],
             help=get_help_text("vendor_proposal_title"),
             )
+            cac_registration_number = st.text_input(
+                "CAC registration number*",
+                max_chars=100,
+                key=_step1_keys["cac_registration_number"],
+                help=get_help_text("cac_registration_number"),
+            )
+            tin_number = st.text_input(
+                "Tax identification number (optional; 10 digits)",
+                max_chars=100,
+                key=_step1_keys["tin_number"],
+                help=get_help_text("tin_number"),
+            )
+            sector = st.selectbox(
+                "Proposal sector*",
+                options=_PROPOSAL_SECTORS,
+                key=_step1_keys["sector"],
+            )
+            statutory_declaration_accepted = st.checkbox(
+                "I declare that the submitted dossier contains the required statutory "
+                "and NDPA data-protection declarations, and consent to its processing "
+                "for this tender.*",
+                key=_declaration_key,
+            )
             submitted = st.form_submit_button(
                 (
                     "Submit transfer reference for executive review"
@@ -1209,16 +1284,41 @@ def _render_solicited_vendor_portal(
                 vendor_email.strip(),
                 payment_reference.strip(),
                 proposal_title.strip(),
+                str(st.session_state.get(_step1_keys["cac_registration_number"], "")).strip(),
+                str(st.session_state.get(_step1_keys["sector"], "")).strip(),
             )
-            normalized_rfq, normalized_name, normalized_email, normalized_ref, normalized_title = (
-                normalized_values
+            (
+                normalized_rfq,
+                normalized_name,
+                normalized_email,
+                normalized_ref,
+                normalized_title,
+                normalized_cac,
+                normalized_sector,
+            ) = normalized_values
+            raw_tin = str(
+                st.session_state.get(_step1_keys["tin_number"], "")
+            ).strip()
+            normalized_tin = re.sub(r"[\s-]+", "", raw_tin)
+            tin_valid = not normalized_tin or bool(
+                re.fullmatch(r"\d{10}", normalized_tin)
             )
             _, parsed_email = parseaddr(normalized_email)
-            if (
+            if not tin_valid:
+                st.error("Enter a valid 10-digit TIN, or leave the field blank.")
+            elif (
                 not all(normalized_values)
                 or not _EMAIL_PATTERN.fullmatch(parsed_email)
             ):
-                st.error("Complete all required fields with a valid corporate email.")
+                st.error(
+                    "Complete all required fields, including CAC and sector, "
+                    "with a valid corporate email."
+                )
+            elif not statutory_declaration_accepted:
+                st.error(
+                    "Confirm the statutory and NDPA data-protection declaration "
+                    "before submitting."
+                )
             elif not _tenant_is_active(tenant_slug):
                 st.error("This tenant is no longer active. No pass was issued.")
             elif payment_mode == "corporate_lodgment":
@@ -1231,6 +1331,13 @@ def _render_solicited_vendor_portal(
                         payment_reference=normalized_ref,
                         proposal_title=normalized_title,
                         ip_or_session=_security_audit_session_id(),
+                        cac_registration_number=normalized_cac,
+                        tin_number=normalized_tin,
+                        sector=normalized_sector,
+                        statutory_declaration_accepted=True,
+                        compliance_declared_at=datetime.now(timezone.utc).isoformat(
+                            timespec="seconds"
+                        ),
                     )
                 except (sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
                     st.error(str(exc))
@@ -1264,6 +1371,13 @@ def _render_solicited_vendor_portal(
                         proposal_title=normalized_title,
                         amount_minor=verified_amount,
                         ip_or_session=_security_audit_session_id(),
+                        cac_registration_number=normalized_cac,
+                        tin_number=normalized_tin,
+                        sector=normalized_sector,
+                        statutory_declaration_accepted=True,
+                        compliance_declared_at=datetime.now(timezone.utc).isoformat(
+                            timespec="seconds"
+                        ),
                     )
                 except ValueError as exc:
                     st.error(str(exc))
@@ -1547,6 +1661,70 @@ def render_solicited_vendor_qr_clearance_gate(
         _render_solicited_vendor_portal(tenant_slug, key_prefix)
 
 
+def _store_unsolicited_proposal(
+    tenant_slug: str,
+    submission_id: str,
+    organization: str,
+    cac_number: str,
+    tax_id: str,
+    proposal_title: str,
+    executive_summary: str,
+    filename: str,
+    dossier_bytes: bytes,
+    encryption_key: bytes,
+    *,
+    allow_duplicate: bool = False,
+    sector: str | None = None,
+    statutory_declaration_accepted: bool | None = None,
+    compliance_declared_at: str | None = None,
+) -> Path:
+    encrypted_payload = json.dumps(
+        {
+            "submission_id": submission_id,
+            "tenant_slug": tenant_slug,
+            "organization": organization,
+            "cac_number": cac_number,
+            "tax_id": tax_id,
+            "tin_number": tax_id,
+            "sector": sector,
+            "statutory_declaration_accepted": statutory_declaration_accepted,
+            "compliance_declared_at": compliance_declared_at,
+            "proposal_title": proposal_title,
+            "executive_summary": executive_summary,
+            "filename": Path(filename).name,
+            "file_base64": base64.b64encode(dossier_bytes).decode("ascii"),
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    encrypted_path = _write_encrypted_dossier(
+        tenant_slug,
+        submission_id,
+        encrypted_payload,
+        encryption_key,
+    )
+    try:
+        db.record_unsolicited_proposal(
+            tenant_slug=tenant_slug,
+            submission_id=submission_id,
+            organization_name=organization,
+            cac_registration_number=cac_number,
+            proposal_title=proposal_title,
+            document_filename=Path(filename).name,
+            document_sha256=hashlib.sha256(dossier_bytes).hexdigest(),
+            tax_identification_number=tax_id,
+            allow_duplicate=allow_duplicate,
+            tin_number=tax_id,
+            sector=sector,
+            statutory_declaration_accepted=statutory_declaration_accepted,
+            compliance_declared_at=compliance_declared_at,
+        )
+    except (sqlite3.Error, RuntimeError, TypeError, ValueError):
+        encrypted_path.unlink(missing_ok=True)
+        raise
+    return encrypted_path
+
+
 def render_unsolicited_vendor_portal(
     tenant_slug: str | None = None,
     key_prefix: str | None = None,
@@ -1581,9 +1759,14 @@ def render_unsolicited_vendor_portal(
         "organization": _widget_key(key_prefix, "unsolicited_organization"),
         "cac_number": _widget_key(key_prefix, "unsolicited_cac"),
         "tax_id": _widget_key(key_prefix, "unsolicited_tin"),
+        "sector": _widget_key(key_prefix, "unsolicited_sector"),
         "proposal_title": _widget_key(key_prefix, "unsolicited_title"),
         "executive_summary": _widget_key(key_prefix, "unsolicited_abstract"),
     }
+    _unsol_declaration_key = _widget_key(
+        key_prefix,
+        "unsolicited_statutory_declaration",
+    )
     _unsol_saved = _sl_load_working_state(_unsol_ws_key)
     if not isinstance(_unsol_saved, dict):
         _unsol_saved = _sl_get_draft(_unsol_draft_name, scope_id=_unsol_scope)
@@ -1597,6 +1780,7 @@ def render_unsolicited_vendor_portal(
         _sl_clear_working_state(_unsol_ws_key)
         for _wkey in _unsol_keys.values():
             st.session_state.pop(_wkey, None)
+        st.session_state.pop(_unsol_declaration_key, None)
 
     with st.form(
         key=_widget_key(
@@ -1622,6 +1806,11 @@ def render_unsolicited_vendor_portal(
             key=_unsol_keys["tax_id"],
         help=get_help_text("tin_number"),
         )
+        st.selectbox(
+            "Proposal sector*",
+            options=_PROPOSAL_SECTORS,
+            key=_unsol_keys["sector"],
+        )
         st.text_input(
             "Proposal title*",
             max_chars=250,
@@ -1633,6 +1822,12 @@ def render_unsolicited_vendor_portal(
             max_chars=10_000,
             key=_unsol_keys["executive_summary"],
         help=get_help_text("unsolicited_summary"),
+        )
+        statutory_declaration_accepted = st.checkbox(
+            "I declare that this proposal and its supporting dossier meet applicable "
+            "statutory requirements, include required declarations, and may be "
+            "processed under the NDPA privacy notice.*",
+            key=_unsol_declaration_key,
         )
         dossier = st.file_uploader(
             "Proposal document (PDF or DOCX, up to 25 MB)*",
@@ -1668,20 +1863,36 @@ def render_unsolicited_vendor_portal(
         tax_id = str(
             st.session_state.get(_widget_key(key_prefix, "unsolicited_tin"), "")
         ).strip()
+        sector = str(
+            st.session_state.get(_unsol_keys["sector"], "")
+        ).strip()
         proposal_title = str(
             st.session_state.get(_widget_key(key_prefix, "unsolicited_title"), "")
         ).strip()
         executive_summary = str(
             st.session_state.get(_widget_key(key_prefix, "unsolicited_abstract"), "")
         ).strip()
+        try:
+            tax_id = _normalize_tin_number(tax_id)
+        except ValueError as exc:
+            st.error(str(exc))
+            tax_id = None
 
-        if not all((organization, cac_number, proposal_title, executive_summary)):
+        if tax_id is None:
+            pass
+        elif not all((organization, cac_number, proposal_title, executive_summary, sector)):
             st.error("Complete all required organization and proposal fields.")
+        elif not statutory_declaration_accepted:
+            st.error(
+                "Confirm the statutory and NDPA data-protection declaration "
+                "before submitting."
+            )
         elif dossier is None:
             st.error("Select a PDF or DOCX proposal document before submitting.")
         elif encryption_key is None:
             st.error("Encrypted proposal storage is not configured.")
         else:
+            duplicate_pending = False
             try:
                 if not _tenant_is_active(tenant_slug):
                     raise ValueError(
@@ -1690,56 +1901,166 @@ def render_unsolicited_vendor_portal(
 
                 dossier_bytes = dossier.getvalue()
                 _validate_dossier(dossier.name, dossier_bytes)
+                dossier_hash = hashlib.sha256(dossier_bytes).hexdigest()
+                compliance_declared_at = datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                )
+                duplicate_matches = db.find_duplicate_unsolicited_proposals(
+                    tenant_slug=tenant_slug,
+                    document_sha256=dossier_hash,
+                    cac_registration_number=cac_number,
+                    organization_name=organization,
+                    proposal_title=proposal_title,
+                )
                 submission_id = f"NV-UNSOL-{secrets.token_urlsafe(24)}"
-                encrypted_payload = json.dumps(
-                    {
+                if duplicate_matches:
+                    pending_key = _widget_key(key_prefix, "unsolicited_duplicate_pending")
+                    pending_id = secrets.token_hex(12)
+                    db.record_proposal_duplicate_event(
+                        tenant_slug,
+                        "unsolicited",
+                        organization,
+                        duplicate_matches,
+                        actor_role="vendor",
+                        ip_or_session=_security_audit_session_id(),
+                    )
+                    st.session_state[pending_key] = {
+                        "pending_id": pending_id,
                         "submission_id": submission_id,
-                        "tenant_slug": tenant_slug,
                         "organization": organization,
                         "cac_number": cac_number,
                         "tax_id": tax_id,
+                        "sector": sector,
+                        "statutory_declaration_accepted": True,
+                        "compliance_declared_at": compliance_declared_at,
                         "proposal_title": proposal_title,
                         "executive_summary": executive_summary,
                         "filename": Path(dossier.name).name,
-                        "file_base64": base64.b64encode(dossier_bytes).decode("ascii"),
-                    },
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-                encrypted_path = _write_encrypted_dossier(
-                    tenant_slug,
-                    submission_id,
-                    encrypted_payload,
-                    encryption_key,
-                )
-                try:
-                    db.record_unsolicited_proposal(
-                        tenant_slug=tenant_slug,
-                        submission_id=submission_id,
-                        organization_name=organization,
-                        cac_registration_number=cac_number,
-                        proposal_title=proposal_title,
-                        document_filename=Path(dossier.name).name,
-                        document_sha256=hashlib.sha256(dossier_bytes).hexdigest(),
-                        tax_identification_number=tax_id,
+                        "dossier_bytes": dossier_bytes,
+                        "document_sha256": dossier_hash,
+                        "matches": duplicate_matches,
+                    }
+                    duplicate_pending = True
+                else:
+                    _store_unsolicited_proposal(
+                        tenant_slug,
+                        submission_id,
+                        organization,
+                        cac_number,
+                        tax_id,
+                        proposal_title,
+                        executive_summary,
+                        dossier.name,
+                        dossier_bytes,
+                        encryption_key,
+                        sector=sector,
+                        statutory_declaration_accepted=True,
+                        compliance_declared_at=compliance_declared_at,
                     )
                     _clear_unsol_draft()
-                except (sqlite3.Error, RuntimeError, ValueError):
-                    encrypted_path.unlink(missing_ok=True)
-                    raise
             except ValueError as exc:
                 st.error(str(exc))
-            except (OSError, sqlite3.Error):
+            except (OSError, sqlite3.Error, RuntimeError, TypeError):
                 logging.exception("Unsolicited proposal encryption or storage failed.")
                 st.error(
                     "The proposal could not be stored securely. Please retry or "
                     "contact support."
                 )
             else:
+                if not duplicate_pending:
+                    try:
+                        vendor_slug = db.register_vendor(
+                            tenant_slug,
+                            organization,
+                            "unsolicited",
+                        )
+                    except (sqlite3.Error, RuntimeError, ValueError):
+                        logging.exception(
+                            "Unsolicited vendor registry update failed for tenant %s.",
+                            tenant_slug,
+                        )
+                        st.error(
+                            "The proposal was stored, but the vendor registry could not "
+                            "be updated. Please contact support."
+                        )
+                    else:
+                        st.success(
+                            "The organization details and proposal document were encrypted "
+                            "and stored securely."
+                        )
+                        st.caption(f"Vendor registry slug: {vendor_slug}")
+                        st.code(submission_id, language="text")
+
+    pending_key = _widget_key(key_prefix, "unsolicited_duplicate_pending")
+    pending_duplicate = st.session_state.get(pending_key)
+    if isinstance(pending_duplicate, Mapping):
+        st.warning(
+            "A matching unsolicited proposal already exists for this tenant. "
+            "Review the prior submission and confirm only if this resubmission "
+            "is intentional."
+        )
+        for match in pending_duplicate.get("matches", []):
+            st.write(
+                f"Prior reference: {match.get('reference') or 'Not recorded'} · "
+                f"Title: {match.get('proposal_title') or 'Not recorded'} · "
+                f"Submitted: {match.get('submitted_at') or 'Not recorded'}"
+            )
+        confirm_key = _widget_key(
+            key_prefix,
+            f"confirm_unsolicited_duplicate_{pending_duplicate['pending_id']}",
+        )
+        confirmed = st.checkbox(
+            "I reviewed the matching record and confirm this duplicate submission.",
+            key=confirm_key,
+        )
+        confirm_col, cancel_col = st.columns(2)
+        if confirm_col.button(
+            "Confirm duplicate submission",
+            key=f"{confirm_key}_submit",
+            type="primary",
+            disabled=not confirmed,
+        ):
+            try:
+                if not _tenant_is_active(tenant_slug):
+                    raise ValueError(
+                        "This tenant is no longer active. The proposal was not accepted."
+                    )
+                current_key = _get_encryption_key()
+                if current_key is None:
+                    raise ValueError("Encrypted proposal storage is not configured.")
+                dossier_bytes = pending_duplicate["dossier_bytes"]
+                _validate_dossier(pending_duplicate["filename"], dossier_bytes)
+                _store_unsolicited_proposal(
+                    tenant_slug,
+                    pending_duplicate["submission_id"],
+                    pending_duplicate["organization"],
+                    pending_duplicate["cac_number"],
+                    pending_duplicate["tax_id"],
+                    pending_duplicate["proposal_title"],
+                    pending_duplicate["executive_summary"],
+                    pending_duplicate["filename"],
+                    dossier_bytes,
+                    current_key,
+                    allow_duplicate=True,
+                    sector=pending_duplicate["sector"],
+                    statutory_declaration_accepted=True,
+                    compliance_declared_at=pending_duplicate[
+                        "compliance_declared_at"
+                    ],
+                )
+                _clear_unsol_draft()
+            except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
+                logging.exception(
+                    "Confirmed unsolicited duplicate submission failed for %s.",
+                    tenant_slug,
+                )
+                st.error(f"The confirmed proposal could not be stored: {exc}")
+            else:
+                st.session_state.pop(pending_key, None)
                 try:
                     vendor_slug = db.register_vendor(
                         tenant_slug,
-                        organization,
+                        pending_duplicate["organization"],
                         "unsolicited",
                     )
                 except (sqlite3.Error, RuntimeError, ValueError):
@@ -1748,16 +2069,19 @@ def render_unsolicited_vendor_portal(
                         tenant_slug,
                     )
                     st.error(
-                        "The proposal was stored, but the vendor registry could not "
-                        "be updated. Please contact support."
+                        "The duplicate proposal was stored, but the vendor registry "
+                        "could not be updated. Please contact support."
                     )
                 else:
-                    st.success(
-                        "The organization details and proposal document were encrypted "
-                        "and stored securely."
-                    )
+                    st.success("Confirmed duplicate proposal stored securely.")
                     st.caption(f"Vendor registry slug: {vendor_slug}")
-                    st.code(submission_id, language="text")
+                    st.code(pending_duplicate["submission_id"], language="text")
+        if cancel_col.button(
+            "Cancel duplicate submission",
+            key=f"{confirm_key}_cancel",
+        ):
+            st.session_state.pop(pending_key, None)
+            st.info("Duplicate submission cancelled.")
 
 
 def render_unified_vendor_portal(

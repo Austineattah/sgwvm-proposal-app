@@ -22,7 +22,7 @@ import textwrap
 import time
 import uuid
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from io import BytesIO
@@ -79,11 +79,13 @@ try:
     from persistence import (
         clear_working_state as _db_clear_working_state,
         load_working_state as _db_load_working_state,
+        load_working_state_with_locale as _db_load_working_state_with_locale,
         save_working_state as _db_save_working_state,
     )
 except Exception:
     def _db_save_working_state(*args, **kwargs): return False
     def _db_load_working_state(*args, **kwargs): return None
+    def _db_load_working_state_with_locale(*args, **kwargs): return None
     def _db_clear_working_state(*args, **kwargs): return False
 
 try:
@@ -106,6 +108,13 @@ _PERSISTED_WORKSPACE_KEYS = (
     "sub_package",
     "admin_email",
     "custom_portal_heading",
+    "active_country_code",
+    "active_country_name",
+    "active_currency_code",
+    "active_language_code",
+    "country_code",
+    "currency_code",
+    "language_code",
     "onboarding_submitted",
 )
 
@@ -115,11 +124,25 @@ def _restore_client_working_environment() -> None:
         return
     st.session_state["_working_env_hydrated"] = True
     try:
-        saved_ws = _db_load_working_state("workspace::active_client")
+        saved_ws_with_locale = _db_load_working_state_with_locale(
+            "workspace::active_client"
+        )
+        saved_ws = (
+            saved_ws_with_locale.get("state")
+            if isinstance(saved_ws_with_locale, dict)
+            else _db_load_working_state("workspace::active_client")
+        )
         if isinstance(saved_ws, dict):
             for key in _PERSISTED_WORKSPACE_KEYS:
                 if key in saved_ws and saved_ws[key] is not None and not st.session_state.get(key):
                     st.session_state[key] = saved_ws[key]
+        if isinstance(saved_ws_with_locale, dict):
+            _apply_locale_to_session(
+                country_code=saved_ws_with_locale.get("country_code"),
+                currency_code=saved_ws_with_locale.get("currency_code"),
+                language_code=saved_ws_with_locale.get("language_code"),
+                force=False,
+            )
         if not st.session_state.get("onboarding_draft_payload"):
             saved_draft = _dm_get_draft("corporate_onboarding", scope_id="onboarding_portal")
             if isinstance(saved_draft, dict):
@@ -130,9 +153,21 @@ def _restore_client_working_environment() -> None:
 
 
 def _current_session_locale() -> tuple[str, str, str]:
-    cc = str(st.session_state.get("active_country_code") or "NG").strip().upper() or "NG"
-    cur = str(st.session_state.get("active_currency_code") or "NGN").strip().upper() or "NGN"
-    lang = str(st.session_state.get("active_language_code") or "en").strip().lower() or "en"
+    cc = str(
+        st.session_state.get("active_country_code")
+        or st.session_state.get("country_code")
+        or "NG"
+    ).strip().upper() or "NG"
+    cur = str(
+        st.session_state.get("active_currency_code")
+        or st.session_state.get("currency_code")
+        or "NGN"
+    ).strip().upper() or "NGN"
+    lang = str(
+        st.session_state.get("active_language_code")
+        or st.session_state.get("language_code")
+        or "en"
+    ).strip().lower() or "en"
     return cc, cur, lang
 
 
@@ -162,6 +197,307 @@ def _persist_client_working_environment(draft_payload: dict | None = None) -> No
                 st.session_state["_draft_last_saved"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     except Exception as exc:
         logging.warning("Auto-save kept changes in session state during transient error: %s", exc)
+
+
+_PORTAL_LABELS = {
+    "internal_title": (
+        "Internal Directorate Access",
+        "Accès interne de la direction",
+        "الوصول الداخلي للإدارة",
+    ),
+    "desk_operator_terminal": (
+        "Desk Operator Terminal",
+        "Terminal de l’agent d’accueil",
+        "محطة موظف الاستقبال",
+    ),
+    "tenant_admin_control": (
+        "Tenant Admin Control",
+        "Contrôle administratif du locataire",
+        "لوحة مسؤول المؤسسة",
+    ),
+    "language": ("Language", "Langue", "اللغة"),
+    "internal_staff": (
+        "Desk Operations · Staff",
+        "Opérations d’accueil · Personnel",
+        "عمليات مكتب الاستقبال · الموظفون",
+    ),
+    "executive_management": (
+        "Executive Management",
+        "Gestion exécutive",
+        "الإدارة التنفيذية",
+    ),
+    "committee_workspace": (
+        "Committee Workspace",
+        "Espace de travail du comité",
+        "مساحة عمل اللجنة",
+    ),
+    "support_feedback_gateway": (
+        "Support & Feedback Gateway",
+        "Portail d’assistance et de commentaires",
+        "بوابة الدعم والملاحظات",
+    ),
+    "payment_gateway": (
+        "Payment Gateway",
+        "Passerelle de paiement",
+        "بوابة الدفع",
+    ),
+    "dfa_reconciliation": (
+        "DFA Reconciliation",
+        "Rapprochement DFA",
+        "مطابقة DFA",
+    ),
+    "tender_publishing": (
+        "Tender Publishing",
+        "Publication des appels d’offres",
+        "نشر المناقصات",
+    ),
+    "committee_provisioning": (
+        "Committee Provisioning",
+        "Configuration du comité",
+        "إعداد اللجنة",
+    ),
+    "apex_proposal_hub": (
+        "Apex Proposal Hub",
+        "Centre des propositions Apex",
+        "مركز مقترحات Apex",
+    ),
+    "payment_history": (
+        "?? Payment History",
+        "?? Historique des paiements",
+        "?? سجل المدفوعات",
+    ),
+    "tenant_scoped_ai_query": (
+        "Tenant-Scoped AI Query",
+        "Requête IA propre au locataire",
+        "استعلام ذكاء اصطناعي خاص بالمؤسسة",
+    ),
+    "support_feedback": (
+        "Support & Feedback",
+        "Assistance et commentaires",
+        "الدعم والملاحظات",
+    ),
+}
+
+
+def _resolve_country_language(
+    country_code: Any = None,
+    country_name: Any = None,
+    fallback_lang: Any = "en",
+) -> str:
+    from src.i18n_staging import resolve_language_for_country
+
+    return resolve_language_for_country(
+        country_code=country_code,
+        country_name=country_name,
+        fallback_lang=fallback_lang,
+    )
+
+
+def _apply_locale_to_session(
+    country_code: Any = None,
+    currency_code: Any = None,
+    language_code: Any = None,
+    country_name: Any = None,
+    force: bool = True,
+    pending_country_selection: bool = False,
+) -> str:
+    country = str(country_code or "").strip().upper()
+    currency = str(currency_code or "").strip().upper()
+    if country and (force or not st.session_state.get("active_country_code")):
+        st.session_state["active_country_code"] = country
+        st.session_state["country_code"] = country
+    clean_country_name = str(country_name or "").strip()
+    if clean_country_name and (
+        force or not st.session_state.get("active_country_name")
+    ):
+        st.session_state["active_country_name"] = clean_country_name
+    if currency and (force or not st.session_state.get("active_currency_code")):
+        st.session_state["active_currency_code"] = currency
+        st.session_state["currency_code"] = currency
+    fallback_language = (
+        language_code
+        or st.session_state.get("active_language_code")
+        or st.session_state.get("language_code")
+        or "en"
+    )
+    resolved_language = _resolve_country_language(
+        country_code=country or st.session_state.get("active_country_code"),
+        country_name=country_name or st.session_state.get("active_country_name"),
+        fallback_lang=fallback_language,
+    )
+    if language_code or country or country_name:
+        if force or not st.session_state.get("active_language_code"):
+            st.session_state["active_language_code"] = resolved_language
+            st.session_state["language_code"] = resolved_language
+    if country and pending_country_selection:
+        st.session_state["_pending_onboarding_country_code"] = country
+    return resolved_language
+
+
+def _restore_client_locale() -> None:
+    if st.session_state.get("_locale_env_hydrated"):
+        return
+    if (
+        st.session_state.get("active_country_code")
+        and st.session_state.get("active_language_code")
+    ):
+        st.session_state["_locale_env_hydrated"] = True
+        return
+    st.session_state["_locale_env_hydrated"] = True
+    try:
+        saved_locale = _db_load_working_state_with_locale(
+            "workspace::active_client"
+        )
+        if not isinstance(saved_locale, dict):
+            return
+        saved_state = saved_locale.get("state")
+        if not isinstance(saved_state, dict):
+            saved_state = {}
+        _apply_locale_to_session(
+            country_code=(
+                saved_locale.get("country_code")
+                or saved_state.get("active_country_code")
+                or saved_state.get("country_code")
+            ),
+            currency_code=(
+                saved_locale.get("currency_code")
+                or saved_state.get("active_currency_code")
+                or saved_state.get("currency_code")
+            ),
+            language_code=(
+                saved_locale.get("language_code")
+                or saved_state.get("active_language_code")
+                or saved_state.get("language_code")
+            ),
+            country_name=saved_state.get("active_country_name"),
+            force=False,
+        )
+    except Exception as exc:
+        logging.warning("Locale restore skipped due to transient error: %s", exc)
+
+
+def _portal_ui_language(language: Any) -> str:
+    from src.i18n_staging import normalize_language_code
+
+    normalized = normalize_language_code(language)
+    return normalized if normalized in {"en", "fr", "ar"} else "en"
+
+
+def _portal_language(
+    tenant: Mapping[str, Any],
+    tenant_slug: str,
+    allow_manual_override: bool = False,
+) -> str:
+    from src.i18n_staging import normalize_language_code
+
+    if allow_manual_override:
+        manual_language = st.session_state.get(
+            _tenant_key(tenant_slug, "internal", "language_override")
+        )
+        if manual_language:
+            return normalize_language_code(manual_language)
+    country_code = (
+        tenant.get("country_code")
+        or tenant.get("registered_country_code")
+        or st.session_state.get("active_country_code")
+        or st.session_state.get("country_code")
+    )
+    country_name = (
+        tenant.get("country_name")
+        or tenant.get("registered_country")
+        or st.session_state.get("active_country_name")
+    )
+    fallback_language = (
+        tenant.get("language_code")
+        or st.session_state.get("active_language_code")
+        or st.session_state.get("language_code")
+        or "en"
+    )
+    return _resolve_country_language(
+        country_code=country_code,
+        country_name=country_name,
+        fallback_lang=fallback_language,
+    )
+
+
+def _portal_label(label_key: str, language: Any) -> str:
+    labels = _PORTAL_LABELS.get(label_key)
+    if labels is None:
+        return label_key
+    label_index = {"en": 0, "fr": 1, "ar": 2}[_portal_ui_language(language)]
+    return labels[label_index]
+
+
+def _render_tab_help_row(tab_keys: tuple[str, ...], language: Any) -> None:
+    from onboarding_guides import get_tab_help_text
+
+    ui_language = _portal_ui_language(language)
+    help_items = []
+    for tab_key in tab_keys:
+        label = _portal_label(tab_key, ui_language)
+        help_text = get_tab_help_text(tab_key, ui_language)
+        if help_text:
+            tooltip = html.escape(f"{label}: {help_text}", quote=True)
+            help_items.append(
+                f'<span class="nv-tab-help" title="{tooltip}" '
+                f'aria-label="{tooltip}" role="img">?</span>'
+            )
+    if help_items:
+        direction = "rtl" if ui_language == "ar" else "ltr"
+        st.markdown(
+            "<style>"
+            ".nv-tab-help-row{display:flex;flex-wrap:wrap;gap:.45rem;"
+            "margin:.15rem 0 .45rem;}"
+            ".nv-tab-help{display:inline-flex;align-items:center;"
+            "justify-content:center;width:1.35rem;height:1.35rem;"
+            "border:1px solid rgba(125,211,252,.65);border-radius:50%;"
+            "color:#7dd3fc;font-weight:700;cursor:help;}"
+            "</style>"
+            f'<div class="nv-tab-help-row" dir="{direction}">'
+            f'{"".join(help_items)}</div>',
+            unsafe_allow_html=True,
+        )
+
+
+def _apply_portal_direction(language: Any) -> None:
+    if _portal_ui_language(language) != "ar":
+        return
+    st.markdown(
+        '<div dir="rtl" class="nv-portal-rtl-marker" aria-hidden="true"></div>'
+        "<style>"
+        '[data-testid="stMain"] [data-testid="stMainBlockContainer"]'
+        "{direction:rtl;text-align:right;}"
+        '[data-testid="stMain"] [data-testid="stTabs"]{direction:rtl;}'
+        '[data-testid="stMain"] [data-testid="stTextInput"] input,'
+        '[data-testid="stMain"] [data-testid="stTextArea"] textarea'
+        "{direction:rtl;text-align:right;}"
+        "</style>",
+        unsafe_allow_html=True,
+    )
+
+
+def _handle_internal_language_change(
+    tenant_slug: str,
+    country_code: Any = None,
+    currency_code: Any = None,
+) -> None:
+    language = str(
+        st.session_state.get(
+            _tenant_key(tenant_slug, "internal", "language_override")
+        )
+        or "en"
+    )
+    if language not in {"en", "fr", "ar"}:
+        return
+    st.session_state["active_language_code"] = language
+    st.session_state["language_code"] = language
+    if country_code:
+        st.session_state["active_country_code"] = str(country_code).strip().upper()
+        st.session_state["country_code"] = str(country_code).strip().upper()
+    if currency_code:
+        st.session_state["active_currency_code"] = str(currency_code).strip().upper()
+        st.session_state["currency_code"] = str(currency_code).strip().upper()
+    _persist_client_working_environment()
 
 
 try:
@@ -1550,8 +1886,11 @@ def _render_frontdesk_portal(
     tenant: Mapping[str, Any],
     tenant_slug: str,
 ) -> None:
+    _portal_lang = _portal_language(tenant, tenant_slug)
+    _apply_portal_direction(_portal_lang)
+    _render_tab_help_row(("desk_operator_terminal",), _portal_lang)
     _render_role_pan_banner(
-        "Desk Operator Terminal",
+        _portal_label("desk_operator_terminal", _portal_lang),
         "AGENTIC AI PROPOSAL & KYC INTAKE PORTAL ? DESK OPERATIONS",
         "Log physical submissions, verify front-desk intake records, and route dossiers cleanly.",
         tenant_slug,
@@ -1578,8 +1917,11 @@ def _render_master_admin_portal(
     tenant: Mapping[str, Any],
     tenant_slug: str,
 ) -> None:
+    _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
+    _apply_portal_direction(_portal_lang)
+    _render_tab_help_row(("tenant_admin_control",), _portal_lang)
     _render_role_pan_banner(
-        "Tenant Admin Control",
+        _portal_label("tenant_admin_control", _portal_lang),
         "AGENTIC AI PROPOSAL & KYC INTAKE PORTAL ? TENANT ADMINISTRATION",
         "Manage workspace governance, gate credentials, and institutional intake controls.",
         tenant_slug,
@@ -1818,6 +2160,91 @@ def _masked_compliance_reference(value: str) -> str:
     if not normalized:
         return ""
     return f"***{normalized[-4:]}" if len(normalized) > 4 else "***"
+
+
+def _load_proposal_intake_compliance(
+    tenant_slug: str,
+    proposal: Mapping[str, Any],
+) -> dict[str, Any]:
+    source_type = str(proposal.get("source_type") or "").strip().lower()
+    tracking_id = str(proposal.get("tracking_id") or "").strip()
+    source_tables = {
+        "physical": ("physical_proposals", "tracking_id"),
+        "unsolicited": ("unsolicited_proposals", "submission_id"),
+        "solicited": ("clearance_passes", "qr_pass_id"),
+    }
+    if source_type not in source_tables or not tracking_id:
+        return {}
+    table, identifier_column = source_tables[source_type]
+
+    try:
+        with db.get_connection() as connection:
+            table_exists = connection.execute(
+                """
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = ?
+                """,
+                (table,),
+            ).fetchone()
+            if table_exists is None:
+                return {}
+            available_columns = {
+                row["name"]
+                for row in connection.execute(
+                    f'PRAGMA table_info("{table}")'
+                ).fetchall()
+            }
+            if not {"tenant_slug", identifier_column}.issubset(available_columns):
+                return {}
+
+            column_sources = {
+                "cac_registration_number": ("cac_registration_number",),
+                "tin_number": ("tin_number", "tax_identification_number"),
+                "sector": ("sector",),
+                "statutory_declaration_accepted": (
+                    "statutory_declaration_accepted",
+                ),
+                "compliance_declared_at": ("compliance_declared_at",),
+            }
+            selected_columns = {}
+            for output_name, candidates in column_sources.items():
+                selected_columns[output_name] = next(
+                    (
+                        column_name
+                        for column_name in candidates
+                        if column_name in available_columns
+                    ),
+                    None,
+                )
+            source_columns = list(
+                dict.fromkeys(
+                    column_name
+                    for column_name in selected_columns.values()
+                    if column_name is not None
+                )
+            )
+            if not source_columns:
+                return {}
+            selected_sql = ", ".join(f'"{name}"' for name in source_columns)
+            row = connection.execute(
+                f'SELECT {selected_sql} '
+                f'FROM "{table}" WHERE tenant_slug = ? AND "{identifier_column}" = ?',
+                (tenant_slug, tracking_id),
+            ).fetchone()
+    except sqlite3.Error:
+        logging.exception(
+            "Could not load optional intake compliance metadata for %s.",
+            tracking_id,
+        )
+        return {}
+
+    if row is None:
+        return {}
+    record = dict(row)
+    return {
+        output_name: record.get(source_name) if source_name is not None else None
+        for output_name, source_name in selected_columns.items()
+    }
 
 
 def _local_compliance_results(
@@ -2142,6 +2569,11 @@ def _render_departmental_directorate_interface(
                 proposal_title=str(proposal["proposal_title"]),
                 routed_directorate=proposal_route,
                 submitted_at=str(proposal.get("submitted_at") or ""),
+                sector=(
+                    str(proposal.get("sector") or "")
+                    if proposal.get("sector") is not None
+                    else None
+                ),
             )
             if proposal_route == directorate:
                 routed_proposals.append(proposal_with_route)
@@ -2175,6 +2607,10 @@ def _render_departmental_directorate_interface(
         key=_tenant_key(tenant_slug, "internal", f"departmental_select_{directorate}"),
     )
     proposal = proposals_by_id[selected_id]
+    intake_compliance = _load_proposal_intake_compliance(tenant_slug, proposal)
+    for field_name, field_value in intake_compliance.items():
+        if field_value is not None:
+            proposal[field_name] = field_value
     review_record = queue_by_id.get(selected_id, {})
     st.write("Source:", str(proposal.get("source_type") or "").title())
     st.write("Organization:", proposal["organization_name"])
@@ -2187,16 +2623,12 @@ def _render_departmental_directorate_interface(
     if proposal.get("routing_audit"):
         with st.expander("Routing audit trace", expanded=False):
             st.json(proposal["routing_audit"])
-    if proposal.get("cac_registration_number"):
-        st.write(
-            "CAC reference:",
-            _masked_compliance_reference(str(proposal["cac_registration_number"])),
-        )
-    if proposal.get("tax_identification_number"):
-        st.write(
-            "TIN reference:",
-            _masked_compliance_reference(str(proposal["tax_identification_number"])),
-        )
+    cac_value = str(proposal.get("cac_registration_number") or "").strip()
+    tin_value = str(
+        proposal.get("tin_number")
+        or proposal.get("tax_identification_number")
+        or ""
+    ).strip()
 
     inferred_sector = "Other / Not specified"
     title_lower = str(proposal["proposal_title"]).casefold()
@@ -2214,21 +2646,60 @@ def _render_departmental_directorate_interface(
         for term in ("software", "digital", "ict", "technology", "data")
     ):
         inferred_sector = "IT & Software"
-    stored_sector = str(review_record.get("sector") or "")
+    stored_sector = str(review_record.get("sector") or "").strip()
+    declared_sector = str(proposal.get("sector") or "").strip()
+    preferred_sector = (
+        stored_sector
+        if stored_sector in _DEPARTMENTAL_SECTORS
+        else (
+            declared_sector
+            if declared_sector in _DEPARTMENTAL_SECTORS
+            else inferred_sector
+        )
+    )
     sector = st.selectbox(
         "Proposal sector for applicability rules",
         options=_DEPARTMENTAL_SECTORS,
-        index=(
-            _DEPARTMENTAL_SECTORS.index(stored_sector)
-            if stored_sector in _DEPARTMENTAL_SECTORS
-            else _DEPARTMENTAL_SECTORS.index(inferred_sector)
-        ),
+        index=_DEPARTMENTAL_SECTORS.index(preferred_sector),
         key=_tenant_key(
             tenant_slug,
             "internal",
             f"departmental_sector_{selected_id}",
         ),
     )
+    declaration_recorded = proposal.get("statutory_declaration_accepted") in (
+        True,
+        1,
+        "1",
+        "true",
+        "True",
+        "yes",
+        "accepted",
+    )
+    declaration_timestamp = str(
+        proposal.get("compliance_declared_at") or ""
+    ).strip()
+    with st.container():
+        st.markdown("#### Intake compliance & declaration")
+        summary_col_a, summary_col_b = st.columns(2)
+        summary_col_a.write(
+            "CAC registration number:",
+            _masked_compliance_reference(cac_value) if cac_value else "Not provided",
+        )
+        summary_col_b.write(
+            "TIN:",
+            _masked_compliance_reference(tin_value) if tin_value else "Not provided",
+        )
+        st.write("Declared sector:", declared_sector or "Not recorded")
+        st.write("Effective review sector:", sector)
+        st.write(
+            "Statutory / NDPA declaration:",
+            (
+                f"Recorded · {declaration_timestamp or 'timestamp not recorded'}"
+                if declaration_recorded
+                else "Not recorded / pending"
+            ),
+        )
     manual_route_options = list(_tenant_directorate_nodes(tenant))
     if "General Administration / Manual Review" not in manual_route_options:
         manual_route_options.append("General Administration / Manual Review")
@@ -2820,6 +3291,16 @@ def _render_physical_proposal_intake(
             max_chars=100,
             help=_get_help_text("cac_registration_number"),
         )
+        tin_number = st.text_input(
+            "Tax Identification Number (optional; 10 digits)",
+            max_chars=100,
+            help=_get_help_text("tin_number"),
+        )
+        sector = st.selectbox(
+            "Proposal sector*",
+            options=_DEPARTMENTAL_SECTORS,
+            key=_tenant_key(tenant_slug, "internal", "physical_proposal_sector"),
+        )
         contact_phone = st.text_input(
             "Contact Phone Number",
             max_chars=40,
@@ -2847,6 +3328,15 @@ def _render_physical_proposal_intake(
             horizontal=True,
             help=_get_help_text("signature_verified"),
         )
+        statutory_declaration_accepted = st.checkbox(
+            "Desk confirmation: the lodged dossier contains the vendor's required "
+            "statutory and NDPA data-protection declaration.*",
+            key=_tenant_key(
+                tenant_slug,
+                "internal",
+                "physical_statutory_declaration",
+            ),
+        )
         scanned_document = st.file_uploader(
             "Scanned Document Upload (PDF or image file)",
             type=["pdf", "png", "jpg", "jpeg", "tif", "tiff", "webp"],
@@ -2863,11 +3353,14 @@ def _render_physical_proposal_intake(
         organization_name = organization_name.strip()
         organization_address = organization_address.strip()
         cac_registration_number = cac_registration_number.strip()
+        tin_number = re.sub(r"[\s-]+", "", tin_number.strip())
         contact_phone = contact_phone.strip()
         official_email = official_email.strip()
         proposal_title = proposal_title.strip()
         _, parsed_email = parseaddr(official_email)
-        if not all(
+        if tin_number and not re.fullmatch(r"\d{10}", tin_number):
+            st.error("Enter a valid 10-digit TIN, or leave the field blank.")
+        elif not all(
             (
                 organization_name,
                 organization_address,
@@ -2878,6 +3371,11 @@ def _render_physical_proposal_intake(
             )
         ):
             st.error("Complete all required proposal intake fields.")
+        elif not statutory_declaration_accepted:
+            st.error(
+                "Confirm that the statutory and NDPA declaration is present "
+                "in the lodged dossier."
+            )
         elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", parsed_email):
             st.error("Enter a valid official email address.")
         elif scanned_document is None:
@@ -2902,22 +3400,66 @@ def _render_physical_proposal_intake(
                     "proposal_title": proposal_title,
                     "submission_date": submission_date.isoformat(),
                     "signature_verified": signature_verified == "Yes",
+                    "tin_number": tin_number,
+                    "sector": sector,
+                    "statutory_declaration_accepted": True,
+                    "compliance_declared_at": datetime.now(timezone.utc).isoformat(
+                        timespec="seconds"
+                    ),
                 }
-                from cryptography.fernet import Fernet
-
-                encrypted_document = Fernet(encryption_key).encrypt(document_bytes)
-                result = db.create_physical_proposal(
-                    tenant_slug=tenant_slug,
-                    proposal_data=proposal_data,
-                    document_bytes=document_bytes,
-                    document_ciphertext=encrypted_document,
-                    document_filename=scanned_document.name,
-                    routed_directorate=route,
-                    routing_basis=routing_basis,
-                    submitted_by=actor,
-                    actor_role="front_desk",
-                    ip_or_session=_security_session_identifier(),
+                document_sha256 = hashlib.sha256(document_bytes).hexdigest()
+                duplicate_fields = db.normalize_proposal_duplicate_fields(
+                    cac_registration_number,
+                    organization_name,
+                    proposal_title,
                 )
+                duplicate_matches = db.find_duplicate_physical_proposals(
+                    tenant_slug=tenant_slug,
+                    document_sha256=document_sha256,
+                    **duplicate_fields,
+                )
+                result = None
+                if duplicate_matches:
+                    pending_key = _tenant_key(
+                        tenant_slug,
+                        "internal",
+                        "physical_duplicate_pending",
+                    )
+                    pending_id = uuid.uuid4().hex
+                    db.record_proposal_duplicate_event(
+                        tenant_slug,
+                        "physical",
+                        actor,
+                        duplicate_matches,
+                        actor_role="front_desk",
+                        ip_or_session=_security_session_identifier(),
+                    )
+                    st.session_state[pending_key] = {
+                        "pending_id": pending_id,
+                        "proposal_data": proposal_data,
+                        "document_bytes": document_bytes,
+                        "document_filename": scanned_document.name,
+                        "routed_directorate": route,
+                        "routing_basis": routing_basis,
+                        "submitted_by": actor,
+                        "matches": duplicate_matches,
+                    }
+                else:
+                    from cryptography.fernet import Fernet
+
+                    encrypted_document = Fernet(encryption_key).encrypt(document_bytes)
+                    result = db.create_physical_proposal(
+                        tenant_slug=tenant_slug,
+                        proposal_data=proposal_data,
+                        document_bytes=document_bytes,
+                        document_ciphertext=encrypted_document,
+                        document_filename=scanned_document.name,
+                        routed_directorate=route,
+                        routing_basis=routing_basis,
+                        submitted_by=actor,
+                        actor_role="front_desk",
+                        ip_or_session=_security_session_identifier(),
+                    )
             except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
                 logging.exception(
                     "Physical proposal intake failed for tenant %s.",
@@ -2925,10 +3467,83 @@ def _render_physical_proposal_intake(
                 )
                 st.error(f"The physical proposal could not be recorded: {exc}")
             else:
+                if result is not None:
+                    st.session_state[
+                        _tenant_key(tenant_slug, "internal", "last_physical_receipt")
+                    ] = result
+                    st.success("Proposal acknowledged and recorded successfully.")
+
+    pending_key = _tenant_key(
+        tenant_slug,
+        "internal",
+        "physical_duplicate_pending",
+    )
+    pending_duplicate = st.session_state.get(pending_key)
+    if isinstance(pending_duplicate, Mapping):
+        st.warning(
+            "A matching proposal already exists for this tenant. Confirm only "
+            "if this is an intentional resubmission."
+        )
+        for match in pending_duplicate.get("matches", []):
+            st.write(
+                f"Prior reference: {match.get('reference') or 'Not recorded'} · "
+                f"Title: {match.get('proposal_title') or 'Not recorded'} · "
+                f"Submitted: {match.get('submitted_at') or 'Not recorded'}"
+            )
+        confirm_key = _tenant_key(
+            tenant_slug,
+            "internal",
+            f"confirm_physical_duplicate_{pending_duplicate['pending_id']}",
+        )
+        confirmed = st.checkbox(
+            "I reviewed the matching record and confirm this duplicate submission.",
+            key=confirm_key,
+        )
+        confirm_col, cancel_col = st.columns(2)
+        if confirm_col.button(
+            "Confirm duplicate submission",
+            key=f"{confirm_key}_submit",
+            type="primary",
+            disabled=not confirmed,
+        ):
+            try:
+                from cryptography.fernet import Fernet
+
+                current_key = _physical_document_encryption_key()
+                if current_key is None:
+                    raise ValueError("Physical proposal encryption is unavailable.")
+                document_bytes = pending_duplicate["document_bytes"]
+                result = db.create_physical_proposal(
+                    tenant_slug=tenant_slug,
+                    proposal_data=pending_duplicate["proposal_data"],
+                    document_bytes=document_bytes,
+                    document_ciphertext=Fernet(current_key).encrypt(document_bytes),
+                    document_filename=pending_duplicate["document_filename"],
+                    routed_directorate=pending_duplicate["routed_directorate"],
+                    routing_basis=pending_duplicate["routing_basis"],
+                    submitted_by=pending_duplicate["submitted_by"],
+                    actor_role="front_desk",
+                    ip_or_session=_security_session_identifier(),
+                    allow_duplicate=True,
+                )
+            except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
+                logging.exception(
+                    "Confirmed physical duplicate submission failed for %s.",
+                    tenant_slug,
+                )
+                st.error(f"The confirmed proposal could not be recorded: {exc}")
+            else:
+                st.session_state.pop(pending_key, None)
                 st.session_state[
                     _tenant_key(tenant_slug, "internal", "last_physical_receipt")
                 ] = result
-                st.success("Proposal acknowledged and recorded successfully.")
+                st.success("Confirmed duplicate proposal recorded successfully.")
+        if cancel_col.button(
+            "Cancel duplicate submission",
+            key=f"{confirm_key}_cancel",
+        ):
+            st.session_state.pop(pending_key, None)
+            st.info("Duplicate submission cancelled.")
 
     result = st.session_state.get(
         _tenant_key(tenant_slug, "internal", "last_physical_receipt")
@@ -5437,6 +6052,18 @@ def _render_executive_command_center(
     tenant_slug: str,
 ) -> None:
     actor = "tenant_executive"
+    _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
+    _render_tab_help_row(
+        (
+            "payment_gateway",
+            "dfa_reconciliation",
+            "tender_publishing",
+            "committee_provisioning",
+            "apex_proposal_hub",
+            "payment_history",
+        ),
+        _portal_lang,
+    )
     st.header("Executive Protected Command Center")
     st.caption(
         f"{tenant.get('apex_title') or 'Permanent Secretary / Top Management'} · "
@@ -5444,12 +6071,12 @@ def _render_executive_command_center(
     )
     gateway_tab, finance_tab, tenders_tab, committee_tab, apex_tab, payment_history_tab = st.tabs(
         [
-            "Payment Gateway",
-            "DFA Reconciliation",
-            "Tender Publishing",
-            "Committee Provisioning",
-            "Apex Proposal Hub",
-            "?? Payment History",
+            _portal_label("payment_gateway", _portal_lang),
+            _portal_label("dfa_reconciliation", _portal_lang),
+            _portal_label("tender_publishing", _portal_lang),
+            _portal_label("committee_provisioning", _portal_lang),
+            _portal_label("apex_proposal_hub", _portal_lang),
+            _portal_label("payment_history", _portal_lang),
         ]
     )
     with gateway_tab:
@@ -5654,8 +6281,16 @@ def _render_authenticated_tenant_support(
             "Automated Knowledge Base responses are unavailable; inquiries "
             "will still be routed for manual review."
         )
+    _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
+    _render_tab_help_row(
+        ("tenant_scoped_ai_query", "support_feedback"),
+        _portal_lang,
+    )
     ai_query_tab, feedback_tab = st.tabs(
-        ["Tenant-Scoped AI Query", "Support & Feedback"]
+        [
+            _portal_label("tenant_scoped_ai_query", _portal_lang),
+            _portal_label("support_feedback", _portal_lang),
+        ]
     )
     with ai_query_tab:
         _render_tenant_ai_support_query(tenant_slug, identity)
@@ -5670,15 +6305,61 @@ def _render_authenticated_tenant_support(
 
 
 def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str) -> None:
-    st.title("Internal Directorate Access")
+    _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
+    _ui_language = _portal_ui_language(_portal_lang)
+    _language_key = _tenant_key(tenant_slug, "internal", "language_override")
+    if st.session_state.get(_language_key) not in {"en", "fr", "ar"}:
+        st.session_state[_language_key] = _ui_language
+    _tenant_country = (
+        tenant.get("country_code")
+        or tenant.get("registered_country_code")
+        or st.session_state.get("active_country_code")
+        or st.session_state.get("country_code")
+    )
+    _tenant_currency = (
+        tenant.get("currency_code")
+        or st.session_state.get("active_currency_code")
+        or st.session_state.get("currency_code")
+    )
+    st.title(_portal_label("internal_title", _ui_language))
     st.caption(str(tenant.get("full_corporation_name") or tenant_slug))
+    _language_col, _language_space = st.columns([1.2, 4.8])
+    with _language_col:
+        st.selectbox(
+            _portal_label("language", _ui_language),
+            options=("en", "fr", "ar"),
+            index=("en", "fr", "ar").index(
+                st.session_state.get(_language_key, _ui_language)
+            ),
+            format_func=lambda code: {
+                "en": "English",
+                "fr": "Français",
+                "ar": "العربية",
+            }[code],
+            key=_language_key,
+            on_change=_handle_internal_language_change,
+            args=(tenant_slug, _tenant_country, _tenant_currency),
+            help="Choose the portal display language. This does not change access permissions.",
+        )
+    _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
+    _ui_language = _portal_ui_language(_portal_lang)
+    _apply_portal_direction(_portal_lang)
+    _render_tab_help_row(
+        (
+            "internal_staff",
+            "executive_management",
+            "committee_workspace",
+            "support_feedback_gateway",
+        ),
+        _portal_lang,
+    )
 
     staff_tab, executive_tab, committee_tab, support_tab = st.tabs(
         [
-            "Desk Operations · Staff",
-            "Executive Management",
-            "Committee Workspace",
-            "Support & Feedback Gateway",
+            _portal_label("internal_staff", _portal_lang),
+            _portal_label("executive_management", _portal_lang),
+            _portal_label("committee_workspace", _portal_lang),
+            _portal_label("support_feedback_gateway", _portal_lang),
         ]
     )
 
@@ -6366,6 +7047,7 @@ def _sanitize_stale_streamlit_form_state() -> None:
 
 
 def _render_home() -> None:
+    _restore_client_locale()
     inject_sovereign_workspace_css()
     st.session_state["_primary_workspace"] = "Onboarding Portal"
     st.session_state["_primary_workspace_selection"] = "Onboarding Portal"
@@ -6597,6 +7279,13 @@ def _render_home() -> None:
         _default_cc = normalize_country_code(st.session_state.get("active_country_code") or _query_country or "NG", fallback="NG")
         if _default_cc not in _country_codes:
             _default_cc = "NG" if "NG" in _country_codes else _country_codes[0]
+        _pending_country_code = st.session_state.pop(
+            "_pending_onboarding_country_code",
+            None,
+        )
+        if _pending_country_code in _country_codes:
+            _default_cc = _pending_country_code
+            st.session_state["nv_onboarding_country_select"] = _pending_country_code
         _col_spacer, _col_country = st.columns([2.1, 2.65])
         with _col_country:
             with st.container(border=True):
@@ -6621,10 +7310,22 @@ def _render_home() -> None:
         st.session_state["active_currency_code"] = _country_profile.currency_code
         st.session_state["active_country_name"] = _country_profile.name
         st.session_state["active_procurement_regime"] = _country_profile.procurement_regime
+        st.session_state["country_code"] = _country_profile.code
+        st.session_state["currency_code"] = _country_profile.currency_code
         if _prev_cc != _country_profile.code or "active_language_code" not in st.session_state:
-            st.session_state["active_language_code"] = _country_profile.default_language
+            _resolved_country_language = _resolve_country_language(
+                country_code=_country_profile.code,
+                country_name=_country_profile.name,
+                fallback_lang=_country_profile.default_language,
+            )
+            st.session_state["active_language_code"] = _resolved_country_language
+            st.session_state["language_code"] = _resolved_country_language
         if _prev_cc != _country_profile.code or "active_regulatory_context" not in st.session_state:
             st.session_state["active_regulatory_context"] = _get_reg_ctx(_country_profile.code)
+        st.session_state["language_code"] = (
+            st.session_state.get("active_language_code")
+            or _country_profile.default_language
+        )
     except Exception:
         _country_profile = None
     _banner_prefix = "🛡️"
@@ -7290,7 +7991,37 @@ display: none !important;
                 st.session_state["nv_returning_tenant_lookup"] = _q_raw
                 _hydrated = None
                 if _q_low:
-                    _ws_state = _db_load_working_state(f"workspace::{_q_low}")
+                    _ws_locale = _db_load_working_state_with_locale(
+                        f"workspace::{_q_low}"
+                    )
+                    _ws_state = (
+                        _ws_locale.get("state")
+                        if isinstance(_ws_locale, dict)
+                        else None
+                    )
+                    if not isinstance(_ws_state, dict):
+                        _ws_state = _db_load_working_state(f"workspace::{_q_low}")
+                    if isinstance(_ws_state, dict):
+                        _apply_locale_to_session(
+                            country_code=(
+                                (_ws_locale or {}).get("country_code")
+                                or _ws_state.get("active_country_code")
+                                or _ws_state.get("country_code")
+                            ),
+                            currency_code=(
+                                (_ws_locale or {}).get("currency_code")
+                                or _ws_state.get("active_currency_code")
+                                or _ws_state.get("currency_code")
+                            ),
+                            language_code=(
+                                (_ws_locale or {}).get("language_code")
+                                or _ws_state.get("active_language_code")
+                                or _ws_state.get("language_code")
+                            ),
+                            country_name=_ws_state.get("active_country_name"),
+                            force=True,
+                            pending_country_selection=True,
+                        )
                     if isinstance(_ws_state, dict) and isinstance(_ws_state.get("onboarding_draft_payload"), dict):
                         _hydrated = dict(_ws_state["onboarding_draft_payload"])
                 if _hydrated is None and _q_low:
@@ -7306,6 +8037,20 @@ display: none !important;
                                     _t_rec = _cand
                                     break
                         if isinstance(_t_rec, dict) and _t_rec:
+                            _apply_locale_to_session(
+                                country_code=(
+                                    _t_rec.get("country_code")
+                                    or _t_rec.get("registered_country_code")
+                                ),
+                                currency_code=_t_rec.get("currency_code"),
+                                language_code=_t_rec.get("language_code"),
+                                country_name=(
+                                    _t_rec.get("country_name")
+                                    or _t_rec.get("registered_country")
+                                ),
+                                force=True,
+                                pending_country_selection=True,
+                            )
                             _hydrated = {
                                 "entity_type": str(_t_rec.get("institution_category") or _t_rec.get("entity_type") or ""),
                                 "org": str(_t_rec.get("full_corporation_name") or _t_rec.get("org_name") or ""),
@@ -7322,6 +8067,7 @@ display: none !important;
                 if isinstance(_hydrated, dict) and any(str(_hydrated.get(k) or "").strip() for k in ("org", "email", "admin_email")):
                     st.session_state["onboarding_draft_payload"] = _hydrated
                     st.session_state[_nonce_key] = int(st.session_state.get(_nonce_key) or 0) + 1
+                    _persist_client_working_environment()
                     st.success(f"Loaded record for '{_q_raw}' into onboarding form.")
                     st.rerun()
                 else:
@@ -7336,7 +8082,17 @@ display: none !important;
         else:
             _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
         _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
-        _onboard_lang = str(st.session_state.get("active_language_code") or _onboard_profile.default_language or "en").lower()
+        _onboard_lang = _resolve_country_language(
+            country_code=(
+                st.session_state.get("active_country_code")
+                or getattr(_onboard_profile, "code", None)
+            ),
+            country_name=getattr(_onboard_profile, "name", None),
+            fallback_lang=(
+                st.session_state.get("active_language_code")
+                or getattr(_onboard_profile, "default_language", "en")
+            ),
+        )
 
         def _otxt(key: str, fallback_en: str) -> str:
             if "_i18n_text" in globals() and callable(globals()["_i18n_text"]):
@@ -7614,7 +8370,9 @@ display: none !important;
                     logo_filename = _store_tenant_logo(tenant_slug, uploaded_logo)
                     logo_file_path = _tenant_logo_directory() / logo_filename
                 _onboard_country_code = (
-                    str(st.session_state.get("selected_country_code")
+                    str(st.session_state.get("nv_onboarding_country_select")
+                        or st.session_state.get("selected_country_code")
+                        or st.session_state.get("active_country_code")
                         or st.session_state.get("country_code")
                         or "NG"
                     ).strip().upper() or "NG"
@@ -7625,18 +8383,22 @@ display: none !important;
                 except Exception:
                     _onboard_profile = None
                 _onboard_currency_code = (
-                    str(st.session_state.get("selected_currency_code")
+                    str(st.session_state.get("active_currency_code")
+                        or st.session_state.get("selected_currency_code")
                         or st.session_state.get("currency_code")
                         or getattr(_onboard_profile, "currency_code", "")
                         or "NGN"
                     ).strip().upper() or "NGN"
                 )
-                _onboard_language_code = (
-                    str(st.session_state.get("selected_language_code")
+                _onboard_language_code = _resolve_country_language(
+                    country_code=_onboard_country_code,
+                    country_name=getattr(_onboard_profile, "name", None),
+                    fallback_lang=(
+                        st.session_state.get("selected_language_code")
+                        or st.session_state.get("active_language_code")
                         or st.session_state.get("language_code")
-                        or getattr(_onboard_profile, "language_code", "")
-                        or "en"
-                    ).strip().lower() or "en"
+                        or getattr(_onboard_profile, "default_language", "en")
+                    ),
                 )
                 _confirm_similar_name = bool(
                     st.session_state.get("confirm_similar_tenant_name", False)
@@ -7698,6 +8460,9 @@ display: none !important;
                 st.session_state["country_code"] = _onboard_country_code
                 st.session_state["currency_code"] = _onboard_currency_code
                 st.session_state["language_code"] = _onboard_language_code
+                st.session_state["active_country_code"] = _onboard_country_code
+                st.session_state["active_currency_code"] = _onboard_currency_code
+                st.session_state["active_language_code"] = _onboard_language_code
                 _onboard_base_slug = str(lifecycle_tenant["slug"])
                 st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
                 st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"
