@@ -28,6 +28,16 @@ class DeveloperConsoleDatabaseTests(unittest.TestCase):
         )
 
     def tearDown(self):
+        for attr in ("_engine", "_DEFAULT_COMPATIBILITY_ENGINE"):
+            eng = getattr(database, attr, None)
+            if eng is not None and hasattr(eng, "dispose"):
+                try:
+                    eng.dispose()
+                except Exception:
+                    pass
+            setattr(database, attr, None)
+        if hasattr(database, "_session_factory"):
+            setattr(database, "_session_factory", None)
         self.database_patch.stop()
         self.temporary_directory.cleanup()
 

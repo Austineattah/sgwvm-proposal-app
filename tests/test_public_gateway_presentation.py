@@ -69,7 +69,7 @@ class PublicGatewayPresentationTests(unittest.TestCase):
         app = AppTest.from_string(VENDOR_APP, default_timeout=30).run()
         self.assertFalse(app.exception)
         styles = [item.value for item in app.markdown if "nv-solicited-panel-marker" in item.value]
-        self.assertTrue(any("linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)" in value for value in styles))
+        self.assertTrue(any("linear-gradient(135deg, #002b36 0%, #073642 100%)" in value for value in styles))
         self.assertTrue(any('class="nv-solicited-panel-marker"' in value for value in styles))
         self.assertTrue(any(item.label == "Corporate vendor name*" for item in app.text_input))
         self.assertTrue(any(item.label == "Step 2: Clearance Verification" for item in app.tabs))
