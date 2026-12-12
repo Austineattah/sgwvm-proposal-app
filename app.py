@@ -284,13 +284,47 @@ def _resolve_country_language(
     country_name: Any = None,
     fallback_lang: Any = "en",
 ) -> str:
-    from src.i18n_staging import resolve_language_for_country
+    from src import i18n_staging
 
-    return resolve_language_for_country(
-        country_code=country_code,
-        country_name=country_name,
-        fallback_lang=fallback_lang,
-    )
+    resolver = getattr(i18n_staging, "resolve_language_for_country", None)
+    if callable(resolver):
+        return str(
+            resolver(
+                country_code=country_code,
+                country_name=country_name,
+                fallback_lang=fallback_lang,
+            )
+        )
+
+    code = str(country_code or "").strip().upper()
+    name = str(country_name or "").strip().lower()
+    country_defaults = {
+        "NG": "en",
+        "GH": "en",
+        "KE": "en",
+        "ZA": "en",
+        "US": "en",
+        "GB": "en",
+        "FR": "fr",
+        "SN": "fr",
+        "CI": "fr",
+        "SA": "ar",
+        "AE": "ar",
+        "EG": "ar",
+    }
+    candidate = country_defaults.get(code)
+    if candidate is None and name:
+        if any(k in name for k in ("france", "senegal", "cote d", "ivory coast")):
+            candidate = "fr"
+        elif any(k in name for k in ("saudi", "emirates", "egypt", "arab")):
+            candidate = "ar"
+    if candidate is None:
+        candidate = fallback_lang or "en"
+    normalizer = getattr(i18n_staging, "normalize_language_code", None)
+    if callable(normalizer):
+        return str(normalizer(candidate))
+    cleaned = str(candidate or "en").strip().lower()
+    return cleaned if cleaned else "en"
 
 
 def _apply_locale_to_session(
