@@ -63,6 +63,9 @@ Base = declarative_base()
 
 def get_db_engine() -> Engine:
     global _engine, _DEFAULT_COMPATIBILITY_ENGINE
+    patched_engine = globals().get("engine")
+    if patched_engine is not None and not isinstance(patched_engine, property):
+        return patched_engine
     if _engine is None:
         database_url = (
             os.getenv("DATABASE_URL", "").strip()
