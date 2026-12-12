@@ -491,3 +491,9 @@ def render_active_guide_panel(
                 unsafe_allow_html=False,
             )
     return True
+
+
+def get_tab_help_text(tab_key: str, language: Any = None) -> str:
+    """Return tab help text, delegating to field help text lookup."""
+    _ = language
+    return get_help_text(tab_key)
