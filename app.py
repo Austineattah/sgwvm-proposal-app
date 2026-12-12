@@ -7269,20 +7269,19 @@ def _render_home() -> None:
             st.session_state["onboarding_slug_email_sent"] = True
             st.session_state["onboarding_slug_email_status"] = _mail_status
         _saved_mail_status = str(st.session_state.get("onboarding_slug_email_status") or "Recorded")
-        st.markdown("#### Generated Onboarding Slugs & URLs ? Awaiting Developer Activation")
+        st.markdown("#### Generated Tenant Slug & Portal URLs ? Automatic Access Active")
         st.caption(
             f"Dispatch target: {_onboard_recipient or 'Not provided'} | Email status: {_saved_mail_status} | "
             "Solicited tenders are staged & published separately by the Client Tenant Admin."
         )
+        st.markdown(f"**Tenant slug**\n\n`{tenant_slug}`")
         for _item in (
             _slug_bundle["desk_operator"],
             _slug_bundle["unsolicited_vendors"],
             _slug_bundle["internal_admin"],
         ):
-            st.markdown(f"**{_item['label']}** - `{_item['slug']}` (*{_item['status']}*)")
+            st.markdown(f"**{_item['label']}** (*{_item['status']}*)")
             st.code(_item["url"], language="text")
-        st.caption("Production unsolicited portal URL (available after activation)")
-        st.code(vendor_url, language="text")
         if st.button("Return to Onboarding Portal", use_container_width=True):
             st.session_state["onboarding_submitted"] = False
             st.rerun()
@@ -8605,11 +8604,11 @@ display: none !important;
                 st.session_state["active_country_code"] = _onboard_country_code
                 st.session_state["active_currency_code"] = _onboard_currency_code
                 st.session_state["active_language_code"] = _onboard_language_code
-                _onboard_base_slug = str(lifecycle_tenant["slug"])
+                _onboard_base_slug = str(tenant_slug or lifecycle_tenant.get("slug") or "").strip().lower()
                 st.session_state["onboarded_tenant_slug"] = _onboard_base_slug
-                st.session_state["onboarded_desk_slug"] = f"{_onboard_base_slug}-desk"
-                st.session_state["onboarded_unsolicited_slug"] = f"{_onboard_base_slug}-unsolicited"
-                st.session_state["onboarded_admin_slug"] = f"{_onboard_base_slug}-admin"
+                st.session_state["onboarded_desk_slug"] = _onboard_base_slug
+                st.session_state["onboarded_unsolicited_slug"] = _onboard_base_slug
+                st.session_state["onboarded_admin_slug"] = _onboard_base_slug
                 st.session_state["onboarding_slug_email_sent"] = False
                 st.session_state["onboarded_tenant_id"] = lifecycle_tenant["tenant_id"]
                 st.session_state["onboarding_submitted"] = True
@@ -8714,22 +8713,22 @@ def _build_onboarding_slug_summary(base_slug: str) -> dict[str, dict[str, str]]:
     clean_base = str(base_slug or "").strip().lower()
     return {
         "desk_operator": {
-            "label": "Desk Operator",
-            "slug": f"{clean_base}-desk",
-            "url": _tenant_portal_url("frontdesk", clean_base),
-            "status": "Awaiting Developer Activation",
+            "label": "Internal portal",
+            "slug": clean_base,
+            "url": _tenant_portal_url("internal", clean_base),
+            "status": "Active (Automatic Access)",
         },
         "unsolicited_vendors": {
-            "label": "Unsolicited Vendors",
-            "slug": f"{clean_base}-unsolicited",
+            "label": "Public unsolicited portal",
+            "slug": clean_base,
             "url": _tenant_portal_url("vendor", clean_base, "unsolicited"),
-            "status": "Awaiting Developer Activation",
+            "status": "Active (Automatic Access)",
         },
         "internal_admin": {
-            "label": "Internal Admin",
-            "slug": f"{clean_base}-admin",
-            "url": _tenant_portal_url("admin", clean_base),
-            "status": "Awaiting Developer Activation",
+            "label": "Solicited portal (published window required)",
+            "slug": clean_base,
+            "url": _tenant_portal_url("vendor", clean_base, "solicited"),
+            "status": "Active (Published Window Required)",
         },
     }
 
@@ -8743,22 +8742,24 @@ def _send_onboarding_slugs_email(
     clean_recipient = str(recipient or "").strip()
     if not clean_recipient:
         return False, "No recipient email address available."
+    clean_base = str(base_slug or "").strip().lower()
     desk = slug_bundle["desk_operator"]
     unsolicited = slug_bundle["unsolicited_vendors"]
     admin = slug_bundle["internal_admin"]
-    subject = f"Onboarding slugs generated (Awaiting Developer Activation): {institution_name}"
+    subject = f"Onboarding tenant slug ready (Automatic Access): {institution_name}"
     body = (
         f"Hello {institution_name},\n\n"
-        "Your onboarding submission has been received and your portal slugs have been generated.\n"
-        "All three onboarding portals below are currently Awaiting Developer Activation:\n\n"
-        f"1. Desk Operator Slug: {desk['slug']} ({desk['status']})\n"
-        f"   URL: {desk['url']}\n"
-        f"2. Unsolicited Vendors Slug: {unsolicited['slug']} ({unsolicited['status']})\n"
-        f"   URL: {unsolicited['url']}\n"
-        f"3. Internal Admin Slug: {admin['slug']} ({admin['status']})\n"
-        f"   URL: {admin['url']}\n\n"
-        "Note: Solicited vendor tenders become active once configured and published by the Client Tenant Admin "
-        "in the Internal Administrative Workspace. Passwords and shared access keys are never sent by email.\n"
+        "Your onboarding submission has been received and automatic portal access is active.\n"
+        f"Tenant slug: {clean_base}\n\n"
+        f"1. {desk['label']} [{desk['status']}]:\n"
+        f"   {desk['url']}\n"
+        f"2. {unsolicited['label']} [{unsolicited['status']}]:\n"
+        f"   {unsolicited['url']}\n"
+        f"3. {admin['label']} [{admin['status']}]:\n"
+        f"   {admin['url']}\n\n"
+        "Note: Solicited vendor tenders become active once staged and published by the Client Tenant Admin "
+        "in the Internal Administrative Workspace. Console suspend/deactivate controls remain available while "
+        "preserving tenant records and slug history. Passwords and shared access keys are never sent by email.\n"
     )
     try:
         import notifications
@@ -8766,13 +8767,13 @@ def _send_onboarding_slugs_email(
         sent = bool(result[0]) if isinstance(result, (tuple, list)) and result else bool(result)
     except Exception as exc:
         logging.exception("Onboarding slug notification failed for %s: %s", base_slug, exc)
-        return False, str(exc)
+        return False, f"Notification skipped ({exc})"
     try:
         db.log_tenant_activity(
             base_slug,
             "onboarding",
             "onboarding_slugs_emailed" if sent else "onboarding_slugs_email_pending",
-            f"Dispatched 3 generated slugs to {clean_recipient} (Awaiting Developer Activation).",
+            f"Dispatched tenant slug {clean_base} to {clean_recipient} (Automatic Access Active).",
         )
     except Exception:
         logging.exception("Could not log onboarding slug email activity for %s.", base_slug)

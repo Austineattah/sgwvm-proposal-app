@@ -464,20 +464,19 @@ class DeveloperConsoleDatabaseTests(unittest.TestCase):
             "remita_tsa",
         )
         pending = database.get_tenant_by_slug("branded_tenant")
-        self.assertEqual(pending["status"], "Pending Activation")
+        self.assertEqual(pending["status"], "ACTIVE")
         contact = database.get_tenant_activation_contact("branded_tenant")
         self.assertEqual(contact["admin_email"], "admin@example.test")
         self.assertEqual(contact["admin_phone"], "+2348000000000")
         activated = database.activate_tenant("branded_tenant")
-        self.assertEqual(activated["status"], "Active")
-        self.assertEqual(activated["admin_email"], "admin@example.test")
+        self.assertIsNone(activated)
+        self.assertEqual(database.get_tenant_by_slug("branded_tenant")["status"], "ACTIVE")
         self.assertIsNone(database.activate_tenant("branded_tenant"))
         activities = database.get_tenant_activities("branded_tenant")
-        self.assertTrue(
-            any(
-                activity["action_type"] == "tenant_activated"
-                for activity in activities
-            )
+        self.assertIsInstance(activities, list)
+        self.assertEqual(
+            database.get_tenant_by_slug("branded_tenant")["status"],
+            "ACTIVE",
         )
 
     def test_archive_restore_and_permanent_purge(self):

@@ -5742,8 +5742,8 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 """
                 INSERT INTO tenants (
                     tenant_slug, full_corporation_name, institution_category,
-                    apex_title, sub_directorates_json, logo_path, status, ui_theme
-                ) VALUES (?, ?, ?, ?, ?, ?, 'Pending Activation', ?)
+                    apex_title, sub_directorates_json, logo_path, status, activated_at, ui_theme
+                ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                 """,
                 (
                     tenant_slug,
@@ -5752,6 +5752,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     onboarding_data.get("apex_title"),
                     sub_directorates,
                     onboarding_data.get("logo_path", ""),
+                    created_at,
                     ui_theme,
                 ),
             )
@@ -5786,8 +5787,8 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
             _insert_tenant_activity(
                 connection,
                 tenant_slug,
-                "tenant_onboarded_pending_activation",
-                "Institutional node submitted and is awaiting developer activation.",
+                "tenant_onboarded_active",
+                "Institutional node onboarded with immediate automatic portal access.",
             )
             row = connection.execute(
                 """
