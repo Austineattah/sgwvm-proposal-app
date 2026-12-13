@@ -725,7 +725,7 @@ PRODUCTION_BASE_URL = "https://nexusvault-proposal-enterprise-connect.streamlit.
 
 def inject_production_security_css() -> None:
     """Hide Streamlit chrome and source controls from the public portal UI."""
-    isolated_portals = {"vendor", "internal", "frontdesk", "admin"}
+    isolated_portals = {"vendor", "internal", "frontdesk", "registry", "admin"}
     portal = st.query_params.get("portal")
     hide_sidebar_navigation = (
         isinstance(portal, str) and portal.strip().lower() in isolated_portals
@@ -1033,14 +1033,14 @@ def _parse_route() -> tuple[str, str | None, str | None]:
             intake_type = intake_type.lower()
             if intake_type not in {"solicited", "unsolicited"}:
                 raise ValueError("Vendor type must be solicited or unsolicited.")
-    elif portal in {"internal", "frontdesk", "admin"}:
+    elif portal in {"internal", "frontdesk", "registry", "admin"}:
         if tenant_slug is None:
             raise ValueError("Tenant portal links must include a tenant.")
         if intake_type is not None:
             raise ValueError("Tenant portals do not accept a vendor type.")
     else:
         raise ValueError(
-            "Unsupported portal. Use portal=vendor, internal, frontdesk, or admin."
+            "Unsupported portal. Use portal=vendor, internal, frontdesk, registry, or admin."
         )
 
     tenant_slug = tenant_slug.lower()
@@ -1944,6 +1944,312 @@ def _render_frontdesk_portal(
         key=_tenant_key(tenant_slug, "front_desk", "logout"),
     ):
         st.session_state.pop(_tenant_key(tenant_slug, "front_desk", "identity"), None)
+        st.rerun()
+
+
+def _render_registry_portal(
+    tenant: Mapping[str, Any],
+    tenant_slug: str,
+) -> None:
+    _portal_lang = _portal_language(tenant, tenant_slug)
+    _apply_portal_direction(_portal_lang)
+    _render_tab_help_row(("desk_operator_terminal",), _portal_lang)
+    _render_role_pan_banner(
+        "Tenant Registry Desk",
+        "AGENTIC AI PROPOSAL & KYC INTAKE PORTAL - DETACHED REGISTRY CAPTURE",
+        "Capture unsolicited hard-copy scans, phone page screenshots/photos, or digital files into structured registry records.",
+        tenant_slug,
+    )
+    identity = _render_terminal_role_login(tenant_slug, "front_desk")
+    if identity is None:
+        return
+
+    st.success(f"Authenticated as {identity['username']} (Registry Desk).")
+    encryption_key = _physical_document_encryption_key()
+    if encryption_key is None:
+        st.error(
+            "Registry capture is unavailable. Configure a valid Fernet "
+            "NEXUSVAULT_DOSSIER_ENCRYPTION_KEY."
+        )
+        return
+
+    with st.form(
+        key=_tenant_key(tenant_slug, "registry", "proposal_capture_form"),
+        clear_on_submit=True,
+    ):
+        capture_mode = st.selectbox(
+            "Proposal Capture / Retrieval Method*",
+            options=[
+                "Hard-Copy Scan (PDF / Image)",
+                "Phone Photo / Page Screenshot Capture",
+                "Digital Proposal File / Retrieval",
+            ],
+            key=_tenant_key(tenant_slug, "registry", "capture_mode"),
+        )
+        organization_name = st.text_input(
+            "Name of Organization",
+            max_chars=200,
+            help=_get_help_text("organization_name"),
+        )
+        organization_address = st.text_area(
+            "Address of Organization",
+            max_chars=1_000,
+            help=_get_help_text("organization_address"),
+        )
+        cac_registration_number = st.text_input(
+            "CAC Registration Number",
+            max_chars=100,
+            help=_get_help_text("cac_registration_number"),
+        )
+        tin_number = st.text_input(
+            "Tax Identification Number (optional; 10 digits)",
+            max_chars=100,
+            help=_get_help_text("tin_number"),
+        )
+        sector = st.selectbox(
+            "Proposal sector*",
+            options=_DEPARTMENTAL_SECTORS,
+            key=_tenant_key(tenant_slug, "registry", "proposal_sector"),
+        )
+        contact_phone = st.text_input(
+            "Contact Phone Number",
+            max_chars=40,
+            help=_get_help_text("contact_phone"),
+        )
+        official_email = st.text_input(
+            "Official Email Address",
+            max_chars=254,
+            help=_get_help_text("corporate_email"),
+        )
+        proposal_title = st.text_input(
+            "Proposal Title",
+            max_chars=250,
+            help=_get_help_text("proposal_title"),
+        )
+        submission_date = st.date_input(
+            "Date of Proposal Submission",
+            value=date.today(),
+            max_value=date.today(),
+            help=_get_help_text("submission_date"),
+        )
+        signature_verified = st.radio(
+            "Signature Verification",
+            options=["Yes", "No"],
+            horizontal=True,
+            help=_get_help_text("signature_verified"),
+        )
+        statutory_declaration_accepted = st.checkbox(
+            "Registry confirmation: the captured dossier includes the vendor's "
+            "statutory and NDPA data-protection declaration.*",
+            key=_tenant_key(tenant_slug, "registry", "statutory_declaration"),
+        )
+        captured_files = st.file_uploader(
+            "Upload Scanned Pages, Phone Screenshots/Photos, or Digital Proposal Files",
+            type=["pdf", "png", "jpg", "jpeg", "tif", "tiff", "webp"],
+            accept_multiple_files=True,
+            max_upload_size=25,
+            help=_get_help_text("scanned_document"),
+        )
+        submitted = st.form_submit_button(
+            "Record Registry Proposal",
+            type="primary",
+            use_container_width=True,
+        )
+
+    primary_file = captured_files[0] if captured_files else None
+    if submitted:
+        org_clean = organization_name.strip()
+        addr_clean = organization_address.strip()
+        cac_clean = cac_registration_number.strip()
+        tin_clean = re.sub(r"[\s-]+", "", tin_number.strip())
+        phone_clean = contact_phone.strip()
+        email_clean = official_email.strip()
+        title_clean = proposal_title.strip()
+        _, parsed_email = parseaddr(email_clean)
+        if tin_clean and not re.fullmatch(r"\d{10}", tin_clean):
+            st.error("Enter a valid 10-digit TIN, or leave the field blank.")
+        elif not all((org_clean, addr_clean, cac_clean, phone_clean, email_clean, title_clean)):
+            st.error("Complete all required proposal intake fields.")
+        elif not statutory_declaration_accepted:
+            st.error(
+                "Confirm that the statutory and NDPA declaration is present "
+                "in the captured proposal."
+            )
+        elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", parsed_email):
+            st.error("Enter a valid official email address.")
+        elif primary_file is None:
+            st.error("Upload at least one scan, phone screenshot/photo, or digital proposal file.")
+        else:
+            try:
+                doc_bytes = primary_file.getvalue()
+                _validate_physical_proposal_document(primary_file.name, doc_bytes)
+                route, routing_basis = _recommend_proposal_directorate(title_clean, tenant)
+                page_count = len(captured_files)
+                combined_basis = f"{routing_basis} | Registry mode: {capture_mode} ({page_count} file(s))"
+                proposal_data = {
+                    "organization_name": org_clean,
+                    "organization_address": addr_clean,
+                    "cac_registration_number": cac_clean,
+                    "contact_phone": phone_clean,
+                    "official_email": parsed_email,
+                    "proposal_title": title_clean,
+                    "submission_date": submission_date.isoformat(),
+                    "signature_verified": signature_verified == "Yes",
+                    "tin_number": tin_clean,
+                    "sector": sector,
+                    "capture_mode": capture_mode,
+                    "captured_file_count": page_count,
+                    "statutory_declaration_accepted": True,
+                    "compliance_declared_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+                doc_sha256 = hashlib.sha256(doc_bytes).hexdigest()
+                dup_fields = db.normalize_proposal_duplicate_fields(cac_clean, org_clean, title_clean)
+                dup_matches = db.find_duplicate_physical_proposals(
+                    tenant_slug=tenant_slug,
+                    document_sha256=doc_sha256,
+                    **dup_fields,
+                )
+                result = None
+                if dup_matches:
+                    pending_key = _tenant_key(tenant_slug, "registry", "duplicate_pending")
+                    db.record_proposal_duplicate_event(
+                        tenant_slug,
+                        "physical",
+                        identity["username"],
+                        dup_matches,
+                        actor_role="front_desk",
+                        ip_or_session=_security_session_identifier(),
+                    )
+                    st.session_state[pending_key] = {
+                        "pending_id": uuid.uuid4().hex,
+                        "proposal_data": proposal_data,
+                        "document_bytes": doc_bytes,
+                        "document_filename": primary_file.name,
+                        "routed_directorate": route,
+                        "routing_basis": combined_basis,
+                        "submitted_by": identity["username"],
+                        "matches": dup_matches,
+                    }
+                else:
+                    from cryptography.fernet import Fernet
+
+                    result = db.create_physical_proposal(
+                        tenant_slug=tenant_slug,
+                        proposal_data=proposal_data,
+                        document_bytes=doc_bytes,
+                        document_ciphertext=Fernet(encryption_key).encrypt(doc_bytes),
+                        document_filename=primary_file.name,
+                        routed_directorate=route,
+                        routing_basis=combined_basis,
+                        submitted_by=identity["username"],
+                        actor_role="front_desk",
+                        ip_or_session=_security_session_identifier(),
+                    )
+            except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
+                logging.exception("Registry proposal capture failed for tenant %s.", tenant_slug)
+                st.error(f"The registry proposal could not be recorded: {exc}")
+            else:
+                if result is not None:
+                    st.session_state[_tenant_key(tenant_slug, "registry", "last_receipt")] = result
+                    st.success("Registry proposal recorded and encrypted successfully.")
+
+    pending_key = _tenant_key(tenant_slug, "registry", "duplicate_pending")
+    pending_dup = st.session_state.get(pending_key)
+    if isinstance(pending_dup, Mapping):
+        st.warning(
+            "A matching proposal already exists for this tenant. Confirm only "
+            "if this is an intentional resubmission."
+        )
+        for match in pending_dup.get("matches", []):
+            st.write(
+                f"Prior reference: {match.get('reference') or 'Not recorded'} - "
+                f"Title: {match.get('proposal_title') or 'Not recorded'} - "
+                f"Submitted: {match.get('submitted_at') or 'Not recorded'}"
+            )
+        confirm_key = _tenant_key(
+            tenant_slug,
+            "registry",
+            f"confirm_duplicate_{pending_dup['pending_id']}",
+        )
+        confirmed = st.checkbox(
+            "I reviewed the matching record and confirm this duplicate submission.",
+            key=confirm_key,
+        )
+        confirm_col, cancel_col = st.columns(2)
+        if confirm_col.button(
+            "Confirm duplicate submission",
+            key=f"{confirm_key}_submit",
+            type="primary",
+            disabled=not confirmed,
+        ):
+            try:
+                from cryptography.fernet import Fernet
+
+                current_key = _physical_document_encryption_key()
+                if current_key is None:
+                    raise ValueError("Registry encryption key is unavailable.")
+                doc_bytes = pending_dup["document_bytes"]
+                result = db.create_physical_proposal(
+                    tenant_slug=tenant_slug,
+                    proposal_data=pending_dup["proposal_data"],
+                    document_bytes=doc_bytes,
+                    document_ciphertext=Fernet(current_key).encrypt(doc_bytes),
+                    document_filename=pending_dup["document_filename"],
+                    routed_directorate=pending_dup["routed_directorate"],
+                    routing_basis=pending_dup["routing_basis"],
+                    submitted_by=pending_dup["submitted_by"],
+                    actor_role="front_desk",
+                    ip_or_session=_security_session_identifier(),
+                    allow_duplicate=True,
+                )
+            except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
+                logging.exception("Confirmed registry duplicate failed for %s.", tenant_slug)
+                st.error(f"The confirmed proposal could not be recorded: {exc}")
+            else:
+                st.session_state.pop(pending_key, None)
+                st.session_state[_tenant_key(tenant_slug, "registry", "last_receipt")] = result
+                st.success("Confirmed duplicate registry proposal recorded.")
+        if cancel_col.button("Cancel duplicate submission", key=f"{confirm_key}_cancel"):
+            st.session_state.pop(pending_key, None)
+            st.info("Duplicate submission cancelled.")
+
+    receipt = st.session_state.get(_tenant_key(tenant_slug, "registry", "last_receipt"))
+    if isinstance(receipt, Mapping):
+        st.markdown("#### Registry intake receipt")
+        st.write("Tracking ID:", receipt["tracking_id"])
+        st.write("SHA-256 receipt:", receipt["receipt_hash"])
+        st.write("Document SHA-256:", receipt["document_sha256"])
+        st.write("Routing recommendation:", receipt["routed_directorate"])
+        st.caption(receipt["routing_basis"])
+
+    try:
+        proposals = db.get_physical_proposals(tenant_slug)
+    except (sqlite3.Error, RuntimeError, ValueError):
+        logging.exception("Could not load registry proposals for %s.", tenant_slug)
+        st.warning("Previously recorded registry proposals could not be loaded.")
+    else:
+        if proposals:
+            st.markdown("#### Recent registry submissions")
+            st.dataframe(
+                [
+                    {
+                        "Tracking ID": proposal["tracking_id"],
+                        "Organization": proposal["organization_name"],
+                        "Proposal": proposal["proposal_title"],
+                        "Submitted": proposal["submitted_at"],
+                        "Directorate": proposal["routed_directorate"],
+                        "Receipt SHA-256": proposal["receipt_hash"],
+                    }
+                    for proposal in proposals
+                ],
+                use_container_width=True,
+            )
+
+    if st.button(
+        "Sign out of Registry Desk",
+        key=_tenant_key(tenant_slug, "registry", "logout"),
+    ):
+        st.session_state.pop(_tenant_key(tenant_slug, "registry", "identity"), None)
         st.rerun()
 
 
@@ -7277,6 +7583,7 @@ def _render_home() -> None:
         st.markdown(f"**Tenant slug**\n\n`{tenant_slug}`")
         for _item in (
             _slug_bundle["desk_operator"],
+            _slug_bundle["registry_desk"],
             _slug_bundle["unsolicited_vendors"],
             _slug_bundle["internal_admin"],
         ):
@@ -8718,6 +9025,12 @@ def _build_onboarding_slug_summary(base_slug: str) -> dict[str, dict[str, str]]:
             "url": _tenant_portal_url("internal", clean_base),
             "status": "Active (Automatic Access)",
         },
+        "registry_desk": {
+            "label": "Registry desk portal",
+            "slug": clean_base,
+            "url": _tenant_portal_url("registry", clean_base),
+            "status": "Active (Automatic Access)",
+        },
         "unsolicited_vendors": {
             "label": "Public unsolicited portal",
             "slug": clean_base,
@@ -9882,6 +10195,8 @@ else:
                         _render_internal_portal(_tenant, _tenant_slug)
                     elif _portal == "frontdesk":
                         _render_frontdesk_portal(_tenant, _lookup_slug)
+                    elif _portal == "registry":
+                        _render_registry_portal(_tenant, _tenant_slug)
                     elif _portal == "admin":
                         _render_master_admin_portal(_tenant, _lookup_slug)
 
