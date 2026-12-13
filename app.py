@@ -10020,12 +10020,56 @@ def _render_dev_totp_enrollment_section() -> None:
             st.session_state.pop("dev_latest_recovery_codes", None)
             st.rerun()
 
+def _apply_solarized_dark_theme() -> None:
+    st.markdown(
+        """
+        <style>
+        .stApp, [data-testid="stAppViewContainer"] {
+            background-color: #002b36;
+            color: #93a1a1;
+            font-size: 14px;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #073642;
+            border-right: 1px solid #2aa198;
+        }
+        [data-testid="stHeader"] {
+            background-color: #002b36;
+        }
+        [data-testid="stMetric"], .stExpander, div[data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #073642;
+            border: 1px solid #268bd2;
+            border-radius: 6px;
+        }
+        h1, h2, h3, h4, label, .stMarkdown p {
+            color: #93a1a1;
+        }
+        code, pre {
+            background-color: #073642;
+            color: #2aa198;
+        }
+        .stButton > button[kind="primary"] {
+            background-color: #2aa198;
+            color: #002b36;
+            border: none;
+            font-weight: 600;
+        }
+        .stButton > button[kind="primary"]:hover {
+            background-color: #b58900;
+            color: #002b36;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 def render_developer_console() -> None:
     if not _guard_session_interaction():
         st.rerun()
     if not _refresh_dev_session_auth():
         st.error("Developer authentication is required.")
         return
+    _apply_solarized_dark_theme()
 
     workspace = st.selectbox(
         "Developer workspace",
