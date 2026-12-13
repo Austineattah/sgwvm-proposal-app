@@ -7600,43 +7600,38 @@ def _render_home() -> None:
         vendor_url = _tenant_portal_url("vendor", tenant_slug, "unsolicited")
         org_url = _tenant_portal_url("internal", tenant_slug)
         tenant_status = str(tenant_row["status"]).strip().upper()
-        if st.session_state.get("show_tenant_checkout") or tenant_status == "PAYMENT_PENDING":
+        _awaiting_sub_choice = bool(st.session_state.get("show_tenant_checkout")) or tenant_status == "PAYMENT_PENDING"
+        _later_chosen = bool(st.session_state.get("onboarding_later_option_selected")) or tenant_status == "DEMO_ACTIVE"
+        if _awaiting_sub_choice and not _later_chosen:
             st.markdown(
                 textwrap.dedent(
-                    """
+                    r"""
                     <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                        <h3 style="color: #f8fafc; margin: 0 0 12px 0;">✅ Organisational Profile will be fully activated once you are through with this phase.</h3>
+                        <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Organisational Profile will be fully activated once you are through with this phase.</h3>
                         <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                            Please copy and securely retain your dedicated <strong>Organisational URL</strong> below, and take note of the following operational activation rules:
+                            Choose how you want to proceed with subscription activation. Selecting the <strong>Later Option</strong> immediately generates your tenant slug and portal URLs now.
                         </p>
                     </div>
                     """
                 ).strip(),
                 unsafe_allow_html=True,
             )
-            st.code(org_url, language=None)
-            st.markdown(
-                textwrap.dedent(
-                    """
-                    <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                        <ol style="color: #f8fafc; margin: 0; padding-left: 20px; line-height: 1.7;">
-                            <li><strong>Unsolicited Proposals &amp; Vendors Portal:</strong> Your public portal for receiving, indexing, and standardizing unsolicited proposals and vendor pre-qualifications becomes active upon completion of this phase and <strong>Developer Activation</strong>.</li>
-                            <li><strong>Solicited Tenders Portal:</strong> Your formal competitive tender submission gateway becomes active once you input specific tender parameters and activate them within your <strong>Internal Administrative Workspace</strong>.</li>
-                            <li><strong>Desk Officer &amp; Registry Workspace:</strong> Your statutory evaluation, vetting, and registry command center—governing both solicited bids and unsolicited submissions—becomes active upon <strong>Full Developer Activation</strong>.</li>
-                            <li><strong>Automated Training Guide:</strong> Your guided seminar and training suite for administrators and desk officers becomes available once your organisational profile is <strong>fully activated</strong>.</li>
-                        </ol>
-                    </div>
-                    """
-                ).strip(),
-                unsafe_allow_html=True,
-            )
+            if st.button("Later Option - Generate Tenant Slug & Portal URLs Now", key="onboarding_later_option_btn", use_container_width=True):
+                try:
+                    if tenant_status == "PAYMENT_PENDING":
+                        engine.choose_subscription(tenant_id, commence_now=False)
+                except Exception:
+                    logging.exception("Deferred subscription choice failed for tenant %s.", tenant_id)
+                st.session_state["onboarding_later_option_selected"] = True
+                st.session_state["show_tenant_checkout"] = False
+                st.rerun()
         render_tenant_banner(tenant_row, engine)
         if tenant_status == "DEMO_ACTIVE":
             st.markdown(
                 textwrap.dedent(
-                    """
+                    r"""
                     <div style="background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1px solid #10b981; border-left: 5px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                        <h3 style="color: #f8fafc; margin: 0 0 12px 0;">✅ Organisational Profile Provisioned — 14-Day Free Trial Initiated</h3>
+                        <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Organisational Profile Provisioned - 14-Day Free Trial Initiated</h3>
                         <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
                             Your organisational credentials have been profiled for a <strong>14-day free trial</strong>, subject to final system activation. Please copy and securely retain your dedicated <strong>Organisational URL</strong> below, and take note of the following operational activation rules:
                         </p>
@@ -7648,49 +7643,50 @@ def _render_home() -> None:
             st.code(org_url, language=None)
             st.markdown(
                 textwrap.dedent(
-                    """
+                    r"""
                     <div style="background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1px solid #10b981; border-left: 5px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
                         <ol style="color: #f8fafc; margin: 0; padding-left: 20px; line-height: 1.7;">
                             <li><strong>Unsolicited Proposals &amp; Vendors Portal:</strong> Your public portal for receiving, indexing, and standardizing unsolicited proposals and vendor pre-qualifications becomes active immediately upon <strong>Developer Activation</strong>.</li>
                             <li><strong>Solicited Tenders Portal:</strong> Your formal competitive tender submission gateway becomes active once you input specific tender parameters and activate them within your <strong>Internal Administrative Workspace</strong>.</li>
-                            <li><strong>Desk Officer &amp; Registry Workspace:</strong> Your statutory evaluation, vetting, and registry command center—governing both solicited bids and unsolicited submissions—becomes active upon <strong>Full Developer Activation</strong>.</li>
+                            <li><strong>Desk Officer &amp; Registry Workspace:</strong> Your statutory evaluation, vetting, and registry command center-governing both solicited bids and unsolicited submissions-becomes active upon <strong>Full Developer Activation</strong>.</li>
                         </ol>
                     </div>
                     """
                 ).strip(),
                 unsafe_allow_html=True,
             )
-        _slug_bundle = _build_onboarding_slug_summary(tenant_slug)
-        _onboard_recipient = str(
-            st.session_state.get("admin_email")
-            or st.session_state.get("corp_email")
-            or tenant_row.get("admin_email")
-            or ""
-        ).strip()
-        if not st.session_state.get("onboarding_slug_email_sent", False):
-            _sent_ok, _mail_status = _send_onboarding_slugs_email(
-                _onboard_recipient,
-                str(tenant_row.get("full_corporation_name") or st.session_state.get("corp_name") or tenant_slug),
-                tenant_slug,
-                _slug_bundle,
+        if _later_chosen or not _awaiting_sub_choice:
+            _slug_bundle = _build_onboarding_slug_summary(tenant_slug)
+            _onboard_recipient = str(
+                st.session_state.get("admin_email")
+                or st.session_state.get("corp_email")
+                or tenant_row.get("admin_email")
+                or ""
+            ).strip()
+            if not st.session_state.get("onboarding_slug_email_sent", False):
+                _sent_ok, _mail_status = _send_onboarding_slugs_email(
+                    _onboard_recipient,
+                    str(tenant_row.get("full_corporation_name") or st.session_state.get("corp_name") or tenant_slug),
+                    tenant_slug,
+                    _slug_bundle,
+                )
+                st.session_state["onboarding_slug_email_sent"] = True
+                st.session_state["onboarding_slug_email_status"] = _mail_status
+            _saved_mail_status = str(st.session_state.get("onboarding_slug_email_status") or "Recorded")
+            st.markdown("#### Generated Tenant Slug & Portal URLs | Automatic Access Active")
+            st.caption(
+                f"Dispatch target: {_onboard_recipient or 'Not provided'} | Email status: {_saved_mail_status} | "
+                "Solicited tenders are staged & published separately by the Client Tenant Admin."
             )
-            st.session_state["onboarding_slug_email_sent"] = True
-            st.session_state["onboarding_slug_email_status"] = _mail_status
-        _saved_mail_status = str(st.session_state.get("onboarding_slug_email_status") or "Recorded")
-        st.markdown("#### Generated Tenant Slug & Portal URLs ? Automatic Access Active")
-        st.caption(
-            f"Dispatch target: {_onboard_recipient or 'Not provided'} | Email status: {_saved_mail_status} | "
-            "Solicited tenders are staged & published separately by the Client Tenant Admin."
-        )
-        st.markdown(f"**Tenant slug**\n\n`{tenant_slug}`")
-        for _item in (
-            _slug_bundle["desk_operator"],
-            _slug_bundle["registry_desk"],
-            _slug_bundle["unsolicited_vendors"],
-            _slug_bundle["internal_admin"],
-        ):
-            st.markdown(f"**{_item['label']}** (*{_item['status']}*)")
-            st.code(_item["url"], language="text")
+            st.markdown(f"**Tenant slug**\n\n`{tenant_slug}`")
+            for _item in (
+                _slug_bundle["desk_operator"],
+                _slug_bundle["registry_desk"],
+                _slug_bundle["unsolicited_vendors"],
+                _slug_bundle["internal_admin"],
+            ):
+                st.markdown(f"**{_item['label']}** (*{_item['status']}*)")
+                st.code(_item["url"], language="text")
         if st.button("Return to Onboarding Portal", use_container_width=True):
             st.session_state["onboarding_submitted"] = False
             st.rerun()

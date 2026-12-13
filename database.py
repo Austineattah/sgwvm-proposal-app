@@ -5797,6 +5797,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 "tenant_onboarded_active",
                 "Institutional node onboarded with immediate automatic portal access.",
             )
+            _provision_default_role_gates(connection, tenant_slug, created_at)
             row = connection.execute(
                 """
                 SELECT tenant_slug, full_corporation_name, institution_category,
