@@ -241,7 +241,7 @@ def render_developer_master_console():
                     c
                     for c in all_db_clients
                     if clean_keyword in c["client_slug"].lower()
-                    or clean_keyword in c["corp_name"].lower()
+                    or clean_keyword in (c.get("corp_name") or c.get("full_corporation_name") or c.get("client_slug") or "").lower()
                 ]
                 if matched:
                     for mc in matched:
@@ -275,7 +275,7 @@ def render_developer_master_console():
                 f"""
                 <div style="background: rgba(15, 23, 42, 0.85); border: 2px solid {badge_color}; border-radius: 12px; padding: 18px; margin-bottom: 10px;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <h3 style="color: #ffffff; margin: 0; font-size: 17px;">{idx}. 🏢 {client['corp_name']}</h3>
+                        <h3 style="color: #ffffff; margin: 0; font-size: 17px;">{idx}. 🏢 {client.get('corp_name') or client.get('full_corporation_name') or client.get('client_slug') or 'Unnamed Client'}</h3>
                         <span style="background-color: {badge_color}; color: #ffffff; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 11px;">
                             {status_badge}
                         </span>
@@ -291,7 +291,7 @@ def render_developer_master_console():
 
             # GUARANTEED CLIENT MANAGEMENT EXPANDER
             with st.expander(
-                f"⚙️ [{idx}] Manage Portal, Security & Credentials: {client['corp_name']}",
+                f"⚙️ [{idx}] Manage Portal, Security & Credentials: {client.get('corp_name') or client.get('full_corporation_name') or client.get('client_slug') or 'Unnamed Client'}",
                 expanded=False,
             ):
                 with st.form(f"reset_client_form_{client['client_id']}"):
@@ -313,7 +313,7 @@ def render_developer_master_console():
                             db.reset_client_password(client["client_id"], new_c_pass)
                             db.update_client_lockout(client["client_id"], "False")
                             st.success(
-                                f"✅ Password updated and lockout lifted for '{client['corp_name']}'!"
+                                f"✅ Password updated and lockout lifted for '{client.get('corp_name') or client.get('full_corporation_name') or client.get('client_slug') or 'Unnamed Client'}'!"
                             )
                             st.rerun()
 

@@ -506,7 +506,6 @@ TENANT_UI_THEMES = {
     "dark_2026": "Dark 2026",
     "dark_high_contrast": "Dark High Contrast",
     "solarized_dark": "Solarized Dark",
-    "light_high_contrast": "Light High Contrast",
 }
 
 
