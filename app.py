@@ -986,10 +986,14 @@ def _touch_session_activity() -> bool:
 def _session_idle_timeout_monitor() -> None:
     if _expire_idle_session():
         st.rerun()
+    if _enforce_five_second_tenant_seizure():
+        st.rerun()
 
 
 _SESSION_EXPIRED_THIS_RUN = _touch_session_activity()
 if _SESSION_EXPIRED_THIS_RUN:
+    st.rerun()
+if _enforce_five_second_tenant_seizure():
     st.rerun()
 if not hasattr(st, "fragment"):
     st.error("Session security requires Streamlit 1.37 or newer.")
@@ -1074,6 +1078,42 @@ def _sync_tenant_session(
 
     st.session_state["_active_tenant_slug"] = tenant_slug
     st.session_state["_active_tenant_portal"] = portal
+
+
+_TENANT_SEIZURE_INTERVAL_SEC = 5.0
+_TENANT_SEIZURE_LAST_CHECK_KEY = "_tenant_seizure_last_check_ts"
+_TENANT_SEIZURE_LOCKED_SLUG_KEY = "_tenant_seizure_locked_slug"
+
+
+def _clear_deactivated_tenant_session(tenant_slug: str) -> None:
+    for key in list(st.session_state.keys()):
+        if (
+            isinstance(key, str) and key.startswith(_TENANT_SESSION_PREFIX)
+        ) or key in _LEGACY_TENANT_SESSION_KEYS | _TENANT_SCOPED_AUTH_KEYS:
+            del st.session_state[key]
+    st.session_state.pop("_active_tenant_slug", None)
+    st.session_state.pop("_active_tenant_portal", None)
+    st.session_state.pop("tenant_slug", None)
+    st.session_state[_TENANT_SEIZURE_LOCKED_SLUG_KEY] = tenant_slug
+
+
+def _enforce_five_second_tenant_seizure(force: bool = False) -> bool:
+    active_slug = str(
+        st.session_state.get("_active_tenant_slug")
+        or st.session_state.get("tenant_slug")
+        or ""
+    ).strip().lower()
+    if not active_slug:
+        return False
+    now_mono = time.monotonic()
+    last_check = float(st.session_state.get(_TENANT_SEIZURE_LAST_CHECK_KEY) or 0.0)
+    if not force and (now_mono - last_check) < _TENANT_SEIZURE_INTERVAL_SEC:
+        return False
+    st.session_state[_TENANT_SEIZURE_LAST_CHECK_KEY] = now_mono
+    if not db.is_tenant_active(active_slug):
+        _clear_deactivated_tenant_session(active_slug)
+        return True
+    return False
 
 
 def _configured_staff_users() -> dict[str, Any]:

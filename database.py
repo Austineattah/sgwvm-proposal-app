@@ -7640,3 +7640,33 @@ def mark_tender_summary_sent(
             ),
             str(actor or "system").strip() or "system",
         )
+
+
+def is_tenant_active(tenant_slug: str | None) -> bool:
+    """Return True only when tenant_slug exists, is not deleted, and is Active."""
+    normalized_slug = str(tenant_slug or "").strip().lower()
+    if not normalized_slug:
+        return False
+    init_db()
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT status, is_deleted
+            FROM tenants
+            WHERE LOWER(TRIM(tenant_slug)) = ?
+            LIMIT 1
+            """,
+            (normalized_slug,),
+        ).fetchone()
+    if row is None:
+        return False
+    is_deleted = int(row["is_deleted"] if "is_deleted" in row.keys() else row[1] or 0)
+    status_val = str(row["status"] if "status" in row.keys() else row[0] or "").strip().upper()
+    return is_deleted == 0 and status_val == "ACTIVE"
+
+
+def assert_tenant_active(tenant_slug: str | None) -> None:
+    """Raise PermissionError when tenant_slug is inactive, suspended, or deleted."""
+    normalized_slug = str(tenant_slug or "").strip().lower()
+    if not is_tenant_active(normalized_slug):
+        raise PermissionError(f"Tenant '{normalized_slug}' is inactive or has been deactivated.")
