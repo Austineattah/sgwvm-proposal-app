@@ -1878,6 +1878,7 @@ def create_tenant_support_ticket(
 ) -> tuple[bool, str | None]:
     """Create a support ticket only for an active tenant in the primary portal DB."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_email = _required_text(sender_email, "sender_email")
     normalized_message = _required_text(message, "message")
     if len(normalized_email) > 320 or "@" not in normalized_email:
@@ -2551,6 +2552,7 @@ def create_physical_proposal(
 ) -> dict[str, Any]:
     """Persist a tenant-scoped physical intake, receipt, audit, and outbox."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     if not isinstance(proposal_data, dict):
         raise TypeError("proposal_data must be a dictionary.")
     if not isinstance(document_bytes, bytes) or not document_bytes:
@@ -2896,6 +2898,7 @@ def save_tenant_gateway_config(
 ) -> dict[str, Any]:
     """Save gateway settings while keeping credential ciphertext out of reads."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_tsa_endpoint = str(tsa_endpoint or "").strip()
     normalized_remita_endpoint = str(remita_endpoint or "").strip()
     normalized_service_head = _required_text(service_head, "service_head")
@@ -3451,6 +3454,7 @@ def create_tenant_tender(
 ) -> dict[str, Any]:
     """Create a tender with a timezone-aware hard expiration timestamp."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_title = _required_text(title, "title")
     normalized_description = str(description or "").strip()
     normalized_criteria = str(selection_criteria or "").strip()
@@ -3608,6 +3612,7 @@ def update_tenant_tender(
 ) -> bool:
     """Update publication/lock controls for a tender owned by this tenant."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_id = _required_text(tender_id, "tender_id")
     normalized_status = _required_text(
         publishing_status,
@@ -3662,6 +3667,7 @@ def replace_tenant_committee(
 ) -> list[dict[str, Any]]:
     """Replace a tenant's 10–15 member roster, storing only encrypted tokens."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_actor = _required_text(updated_by, "updated_by")
     if not isinstance(members, list) or not 10 <= len(members) <= 15:
         raise ValueError("A committee roster must contain 10 to 15 members.")
@@ -4192,6 +4198,7 @@ def record_unsolicited_proposal(
 ) -> dict[str, Any]:
     """Index encrypted unsolicited dossier metadata for the executive proposal hub."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_submission_id = _required_text(submission_id, "submission_id")
     organization = _required_text(organization_name, "organization_name")
     cac_number = _required_text(cac_registration_number, "cac_registration_number")
@@ -4873,6 +4880,7 @@ def set_tenant_proposal_governance_status(
 ) -> bool:
     """Apply a tenant-owned executive recall/stop/resume decision."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_tracking_id = _required_text(tracking_id, "tracking_id")
     normalized_status = _required_text(status, "status").upper()
     normalized_actor = _required_text(updated_by, "updated_by")
@@ -7496,6 +7504,7 @@ def record_tender_award(
 ) -> dict[str, Any]:
     """Record or update a tender award with a mandatory written justification."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_tender = _required_text(tender_id, "tender_id")
     normalized_tracking = _required_text(winning_tracking_id, "winning_tracking_id")
     normalized_vendor = _required_text(winning_vendor_name, "winning_vendor_name")
@@ -7618,6 +7627,7 @@ def mark_tender_summary_sent(
 ) -> None:
     """Record when participant summary emails were dispatched for a tender."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    assert_tenant_active(normalized_slug)
     normalized_tender = _required_text(tender_id, "tender_id")
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     init_db()
