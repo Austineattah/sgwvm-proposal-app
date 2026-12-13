@@ -9341,6 +9341,7 @@ def _render_developer_onboarding_envelope_panel() -> None:
 
 
 def _render_platform_developer_console() -> None:
+    _apply_solarized_dark_theme()
     st.markdown("## Sovereign Developer Command Console")
     st.markdown("Client tenant, archive, and platform broadcast management.")
 
