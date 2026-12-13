@@ -2213,6 +2213,46 @@ def _render_registry_portal(
             st.session_state.pop(pending_key, None)
             st.info("Duplicate submission cancelled.")
 
+    def _registry_acknowledgment_summary(rcpt: Mapping[str, Any]) -> dict[str, str]:
+        ref_id = str(rcpt.get("tracking_id") or "")
+        rcpt_hash = str(rcpt.get("receipt_hash") or "")
+        org_label = str(rcpt.get("organization_name") or "Vendor")
+        title_label = str(rcpt.get("proposal_title") or "Proposal")
+        phone_target = str(rcpt.get("contact_phone") or "").strip()
+        email_target = str(rcpt.get("official_email") or "").strip()
+        ack_body = (
+            f"Proposal acknowledged for {org_label} ({title_label}). "
+            f"Reference ID: {ref_id} | Receipt SHA-256: {rcpt_hash}. "
+            "Due attention will be accorded for possible action."
+        )
+        summary: dict[str, str] = {}
+        try:
+            from notifications import send_email_notification, send_sms_notification
+
+            email_ok, email_info = send_email_notification(
+                subject=f"Proposal Receipt & Acknowledgment - {ref_id}",
+                body=ack_body,
+                recipient_email=email_target,
+            )
+            summary["email"] = (
+                f"Sent ({email_target})"
+                if email_ok
+                else f"Queued in outbox ({email_target}) - {email_info}"
+            )
+            sms_ok, sms_info = send_sms_notification(
+                body=ack_body,
+                recipient_phone=phone_target,
+            )
+            summary["sms"] = (
+                f"Sent ({phone_target})"
+                if sms_ok
+                else f"Queued in outbox ({phone_target}) - {sms_info}"
+            )
+        except Exception as exc:
+            summary["email"] = f"Queued in outbox ({email_target}) - {exc}"
+            summary["sms"] = f"Queued in outbox ({phone_target}) - {exc}"
+        return summary
+
     receipt = st.session_state.get(_tenant_key(tenant_slug, "registry", "last_receipt"))
     if isinstance(receipt, Mapping):
         st.markdown("#### Registry intake receipt")
@@ -2221,29 +2261,51 @@ def _render_registry_portal(
         st.write("Document SHA-256:", receipt["document_sha256"])
         st.write("Routing recommendation:", receipt["routed_directorate"])
         st.caption(receipt["routing_basis"])
+        ack_status = _registry_acknowledgment_summary(receipt)
+        st.info(
+            f"Vendor acknowledgments - SMS/Phone: {ack_status.get('sms', 'Queued in outbox')} | "
+            f"Email: {ack_status.get('email', 'Queued in outbox')}"
+        )
 
     try:
         proposals = db.get_physical_proposals(tenant_slug)
     except (sqlite3.Error, RuntimeError, ValueError):
         logging.exception("Could not load registry proposals for %s.", tenant_slug)
         st.warning("Previously recorded registry proposals could not be loaded.")
-    else:
-        if proposals:
-            st.markdown("#### Recent registry submissions")
-            st.dataframe(
-                [
-                    {
-                        "Tracking ID": proposal["tracking_id"],
-                        "Organization": proposal["organization_name"],
-                        "Proposal": proposal["proposal_title"],
-                        "Submitted": proposal["submitted_at"],
-                        "Directorate": proposal["routed_directorate"],
-                        "Receipt SHA-256": proposal["receipt_hash"],
-                    }
-                    for proposal in proposals
-                ],
-                use_container_width=True,
-            )
+        proposals = []
+    if proposals:
+        st.markdown("#### Recent registry submissions")
+        st.dataframe(
+            [
+                {
+                    "Tracking ID": proposal["tracking_id"],
+                    "Organization": proposal["organization_name"],
+                    "Proposal": proposal["proposal_title"],
+                    "Phone": proposal.get("contact_phone", ""),
+                    "Email": proposal.get("official_email", ""),
+                    "Submitted": proposal["submitted_at"],
+                    "Directorate": proposal["routed_directorate"],
+                    "Receipt SHA-256": proposal["receipt_hash"],
+                }
+                for proposal in proposals
+            ],
+            use_container_width=True,
+        )
+        ref_options = [p["tracking_id"] for p in proposals if p.get("tracking_id")]
+        selected_ref = st.selectbox(
+            "Outbox lookup by proposal reference",
+            options=ref_options,
+            key=_tenant_key(tenant_slug, "registry", "outbox_lookup_ref"),
+        )
+        if selected_ref:
+            try:
+                outbox_rows = db.get_proposal_notification_outbox(tenant_slug, selected_ref)
+            except (sqlite3.Error, RuntimeError, ValueError):
+                outbox_rows = []
+            if outbox_rows:
+                st.dataframe(outbox_rows, use_container_width=True)
+            else:
+                st.caption("No notification outbox rows found for this proposal reference.")
 
     if st.button(
         "Sign out of Registry Desk",
