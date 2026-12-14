@@ -7600,8 +7600,8 @@ def _render_home() -> None:
         vendor_url = _tenant_portal_url("vendor", tenant_slug, "unsolicited")
         org_url = _tenant_portal_url("internal", tenant_slug)
         tenant_status = str(tenant_row["status"]).strip().upper()
-        _awaiting_sub_choice = bool(st.session_state.get("show_tenant_checkout")) or tenant_status == "PAYMENT_PENDING"
-        _later_chosen = bool(st.session_state.get("onboarding_later_option_selected")) or tenant_status == "DEMO_ACTIVE"
+        _awaiting_sub_choice = bool(st.session_state.get("show_tenant_checkout")) or tenant_status in {"PENDING_ACTIVATION", "PAYMENT_PENDING"}
+        _later_chosen = bool(st.session_state.get("onboarding_later_option_selected")) or tenant_status in {"DEMO_ACTIVE", "SUBSCRIBED", "ACTIVE"}
         if _awaiting_sub_choice and not _later_chosen:
             st.markdown(
                 textwrap.dedent(
@@ -7655,7 +7655,7 @@ def _render_home() -> None:
                 ).strip(),
                 unsafe_allow_html=True,
             )
-        if _later_chosen or not _awaiting_sub_choice:
+        if _later_chosen and tenant_status != "PENDING_ACTIVATION":
             _slug_bundle = _build_onboarding_slug_summary(tenant_slug)
             _onboard_recipient = str(
                 st.session_state.get("admin_email")
