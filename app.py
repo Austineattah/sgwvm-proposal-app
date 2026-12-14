@@ -1,4 +1,4 @@
-﻿def _get_help_text(field_key: str) -> str:
+def _get_help_text(field_key: str) -> str:
     from onboarding_guides import get_help_text
 
     return get_help_text(field_key)
@@ -7904,32 +7904,7 @@ def _render_home() -> None:
     else:
         _hero_country_line_1 = html.escape(_hero_cc_norm)
         _hero_country_line_2 = _hero_country_name.upper()
-    _hero_seg1_ack_block = (
-        "<style>"
-        "@keyframes nvHeroSeg1Pink {{"
-        "0% {{ text-shadow: 0 0 8px rgba(244, 114, 182, 0.45); color: #f472b6; }}"
-        "50% {{ text-shadow: 0 0 18px rgba(251, 113, 133, 0.85); color: #fbcfe8; }}"
-        "100% {{ text-shadow: 0 0 8px rgba(244, 114, 182, 0.45); color: #f472b6; }}"
-        "}}"
-        ".nv-hero-seg1-ack {{"
-        "margin: 0 0 14px 0;"
-        "padding: 0 0 10px 0;"
-        "border-bottom: 1px solid rgba(244, 114, 182, 0.35);"
-        "font-family: 'Plus Jakarta Sans', sans-serif;"
-        "font-weight: 800;"
-        "font-size: 13.5px;"
-        "line-height: 1.45;"
-        "letter-spacing: 0.2px;"
-        "animation: nvHeroSeg1Pink 2.4s ease-in-out infinite;"
-        "}}"
-        "</style>"
-        "<div class='nv-hero-seg1-ack'>"
-        "Thank you for completing the first segment of your organizational credentials. "
-        "Please review the items below carefully."
-        "</div>"
-        if bool(st.session_state.get("nv_onboard_seg1_completed", False))
-        else ""
-    )
+    _hero_seg1_ack_block = ""
     _hero_html = "\n".join(
         line.lstrip()
         for line in f"""
@@ -8938,7 +8913,10 @@ display: none !important;
                 if legal_consent_accepted:
                     st.session_state["nv_onboard_seg1_completed"] = True
                     st.session_state["nv_onboard_next_stage_unlocked"] = True
-                    st.rerun()
+                    if preview_before_submit:
+                        st.session_state["onboarding_review_mode"] = True
+                        st.rerun()
+                    st.session_state["onboarding_review_mode"] = False
     if "legal_consent_accepted" not in locals():
         legal_consent_accepted = bool(
             st.session_state.get("nv_onboarding_legal_consent_chk", False)
