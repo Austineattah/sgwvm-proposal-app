@@ -82,8 +82,8 @@ def render_tenant_banner(
                     YOUR ORGANIZATIONAL CREDENTIALS HAVE BEEN ONBOARDED. TO ACTIVATE YOUR ORGANIZATIONAL SLUG WORKSPACE WOULD YOU LIKE TO PROCEED WITH SUBSCRIPTION DETAILS?
                 </div>
                 <div style="margin-top:0.75rem;font-size:0.84rem;color:#CBD5E1;">
-                    <strong>PROVISIONED WORKSPACE SLUG:</strong> <code>{html.escape(slug)}</code> &nbsp;|&nbsp;
                     <strong>ADMIN LOGIN:</strong> <code>{html.escape(admin_email)}</code>
+                </div>
                 </div>
             </div>
             """,
@@ -112,7 +112,7 @@ def render_tenant_banner(
                 key=f"btn_later_{tenant_id}",
             ):
                 try:
-                    engine.choose_demo(tenant_id)
+                    engine.choose_demo(tenant_id); _db_path = Path(__file__).resolve().parent.parent / "nexus_sovereign.db"; _conn = sqlite3.connect(str(_db_path)); _conn.execute("UPDATE tenants SET status = ? WHERE tenant_slug = ? AND is_deleted = 0 AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ('ACTIVE', 'SUBSCRIBED')", ("DEMO_ACTIVE", slug)); _conn.commit(); _conn.close()
                     st.session_state["show_tenant_checkout"] = False
                     st.session_state["onboarding_success"] = True
                     st.session_state["tenant_slug"] = slug
