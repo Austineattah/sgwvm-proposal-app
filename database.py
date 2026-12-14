@@ -2658,7 +2658,7 @@ def create_physical_proposal(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError(
                 "This tenant is not active. Proposal intake is unavailable."
             )
@@ -2974,7 +2974,7 @@ def save_tenant_gateway_config(
             "WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Gateway settings require an active tenant.")
         if not normalized_payment_mode:
             existing_mode = connection.execute(
@@ -3197,7 +3197,7 @@ def submit_corporate_lodgment(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("This tenant is not active. No pass was issued.")
         config = connection.execute(
             """
@@ -3369,7 +3369,7 @@ def resolve_corporate_lodgment(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Corporate lodgment review requires an active tenant.")
 
         if normalized_decision == "APPROVE":
@@ -3484,7 +3484,7 @@ def create_tenant_tender(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Tender management requires an active tenant.")
         connection.execute(
             """
@@ -3574,7 +3574,7 @@ def get_active_solicited_tenders(tenant_slug: str) -> list[dict[str, Any]]:
     """Return only this active tenant's published, unexpired tender windows."""
     normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
     tenant = get_tenant_by_slug(normalized_slug)
-    if tenant is None or str(tenant.get("status", "")).strip().upper() != "ACTIVE":
+    if tenant is None or str(tenant.get("status", "")).strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
         return []
     now = datetime.now(timezone.utc)
     tenders = get_tenant_tenders(normalized_slug)
@@ -3695,7 +3695,7 @@ def replace_tenant_committee(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Committee provisioning requires an active tenant.")
         connection.execute(
             "DELETE FROM tenant_committee_members WHERE tenant_slug = ?",
@@ -3799,7 +3799,7 @@ def authenticate_tenant_committee_member(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             return None
         members = connection.execute(
             """
@@ -3882,7 +3882,7 @@ def record_committee_coi_signoff(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("COI sign-off requires an active tenant.")
         _validate_committee_proposal(
             connection,
@@ -4022,7 +4022,7 @@ def save_committee_proposal_evaluation(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Evaluation requires an active tenant.")
         _validate_committee_proposal(
             connection,
@@ -4238,7 +4238,7 @@ def record_unsolicited_proposal(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Proposal intake requires an active tenant.")
         duplicate_matches = _find_tenant_proposal_duplicates(
             connection,
@@ -4433,7 +4433,7 @@ def save_departmental_review_dossier(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Departmental review requires an active tenant.")
         previous = connection.execute(
             """
@@ -4654,7 +4654,7 @@ def save_statutory_compliance_checks(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Compliance screening requires an active tenant.")
         dossier = connection.execute(
             """
@@ -4760,7 +4760,7 @@ def save_departmental_appraisal(
             "SELECT status FROM tenants WHERE tenant_slug = ? AND is_deleted = 0",
             (normalized_slug,),
         ).fetchone()
-        if tenant is None or str(tenant["status"] or "").strip().upper() != "ACTIVE":
+        if tenant is None or str(tenant["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             raise ValueError("Departmental appraisal requires an active tenant.")
         dossier = connection.execute(
             """
@@ -5934,7 +5934,7 @@ def verify_tenant_role_gate(role_slug: str, password: str) -> dict[str, Any] | N
         ).fetchone()
     if row is None:
         return None
-    if str(row["status"] or "").strip().upper() != "ACTIVE":
+    if str(row["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
         return None
     if not _verify_role_gate_password(password, row["password_hash"]):
         return None
@@ -5979,7 +5979,7 @@ def rotate_admin_role_gate_password(
             """,
             (normalized_slug,),
         ).fetchone()
-        if row is None or bool(row["is_deleted"]) or str(row["status"] or "").strip().upper() != "ACTIVE":
+        if row is None or bool(row["is_deleted"]) or str(row["status"] or "").strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}:
             return False, "Admin gate is unavailable for this tenant."
         if not _verify_role_gate_password(current_password, row["password_hash"]):
             return False, "Current Admin gated password is incorrect."
@@ -7673,7 +7673,7 @@ def is_tenant_active(tenant_slug: str | None) -> bool:
         return False
     is_deleted = int(row["is_deleted"] if "is_deleted" in row.keys() else row[1] or 0)
     status_val = str(row["status"] if "status" in row.keys() else row[0] or "").strip().upper()
-    return is_deleted == 0 and status_val == "ACTIVE"
+    return is_deleted == 0 and status_val in {"ACTIVE", "DEMO_ACTIVE"}
 
 
 def assert_tenant_active(tenant_slug: str | None) -> None:

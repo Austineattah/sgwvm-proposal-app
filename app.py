@@ -1742,7 +1742,7 @@ def _render_terminal_role_login(
         tenant_status = str((current_tenant or {}).get("status") or "").strip().upper()
         if (
             current_tenant is None
-            or tenant_status != "ACTIVE"
+            or tenant_status not in {"ACTIVE", "DEMO_ACTIVE"}
             or bool(current_tenant.get("is_deleted"))
         ):
             st.session_state.pop(identity_key, None)
@@ -1846,7 +1846,7 @@ def _render_terminal_role_login(
                 )
             else:
                 gate_status = str(gate_meta.get("status") or "").strip().upper()
-                if gate_status and gate_status != "ACTIVE":
+                if gate_status and gate_status not in {"ACTIVE", "DEMO_ACTIVE"}:
                     st.error(
                         f"Role gate '{expected_gate_slug}' is locked because tenant status is {gate_status}."
                     )
@@ -9526,7 +9526,7 @@ def _render_platform_developer_console() -> None:
         active_tenants = [
             tenant
             for tenant in tenants
-            if str(tenant.get("status") or "").strip().upper() == "ACTIVE"
+            if str(tenant.get("status") or "").strip().upper() in {"ACTIVE", "DEMO_ACTIVE"}
         ]
         if not active_tenants:
             st.info("There are no active institutional nodes to deactivate.")
@@ -10323,7 +10323,7 @@ else:
                     _render_route_error(_role_gate_err)
                 elif (
                     _tenant is None
-                    or str(_tenant.get("status", "")).strip().upper() != "ACTIVE"
+                    or str(_tenant.get("status", "")).strip().upper() not in {"ACTIVE", "DEMO_ACTIVE"}
                     or bool(_tenant.get("is_deleted"))
                 ):
                     _sync_tenant_session(None, None)
