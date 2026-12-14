@@ -7604,19 +7604,62 @@ def _render_home() -> None:
         _awaiting_sub_choice = bool(st.session_state.get("show_tenant_checkout")) or tenant_status in {"PENDING_ACTIVATION", "PAYMENT_PENDING"}
         _later_chosen = bool(st.session_state.get("onboarding_later_option_selected")) or tenant_status in {"DEMO_ACTIVE", "SUBSCRIBED", "ACTIVE"}
         if _awaiting_sub_choice and not _later_chosen:
-            st.markdown(
-                textwrap.dedent(
-                    r"""
-                    <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                        <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Organisational Profile will be fully activated once you are through with this phase.</h3>
-                        <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                            Choose how you want to proceed with subscription activation. Selecting the <strong>Later Option</strong> immediately generates your tenant slug and portal URLs now.
-                        </p>
-                    </div>
-                    """
-                ).strip(),
-                unsafe_allow_html=True,
-            )
+            _banner_cc = str(
+                (tenant_row.get("country_code") if isinstance(tenant_row, Mapping) else "")
+                or st.session_state.get("active_country_code")
+                or st.session_state.get("country_code")
+                or st.session_state.get("nv_onboarding_country_select")
+                or "NG"
+            ).strip().upper()
+            if _banner_cc == "NG":
+                st.markdown(
+                    textwrap.dedent(
+                        r"""
+                        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
+                            <h3 style="color: #00E676; margin: 0 0 12px 0; text-transform: uppercase;">ORGANISATIONAL PROFILE WILL BE FULLY ACTIVATED ONCE YOU ARE THROUGH WITH THIS PHASE.</h3>
+                            <p style="color: #00E676; margin: 0; line-height: 1.7; font-weight: 600; text-transform: uppercase;">
+                                CHOOSE LATER (14-DAY FREE DEMO WORKSPACE): YOUR ORGANISATION ID (TENANT SLUG) AND PORTAL LINKS GENERATE IMMEDIATELY SO YOU CAN LOG IN AND TEST THE PLATFORM RIGHT AWAY WITHOUT PAYING NOW. THIS OPENS A 14-DAY DEMO WORKSPACE WITH A TRIAL REMINDER AND EXPIRY NOTICE. ONCE THE 14 DAYS RUN OUT WITHOUT PAYMENT/RENEWAL, WORKSPACE ACCESS WILL PAUSE UNTIL YOU COMPLETE SUBSCRIPTION PAYMENT.<br><br>
+                                CHOOSE YES, PROCEED (SUBSCRIPTION ACTIVATION): TAKES YOU STRAIGHT TO SUBSCRIPTION ACTIVATION AND PAYMENT RATHER THAN STARTING THE 14-DAY DEMO. IF YOUR PAYMENT OR SUBSCRIPTION CONFIRMATION IS STILL PENDING, YOU WILL BE DIRECTED TO COMPLETE CHECKOUT BEFORE FULL WORKSPACE ACCESS OPENS.
+                            </p>
+                        </div>
+                        """
+                    ).strip(),
+                    unsafe_allow_html=True,
+                )
+            else:
+                _banner_profile = get_country_profile(_banner_cc, fallback="NG")
+                _banner_lang = _resolve_country_language(
+                    country_code=_banner_profile.code,
+                    country_name=_banner_profile.name,
+                    fallback_lang=(
+                        st.session_state.get("active_language_code")
+                        or st.session_state.get("language_code")
+                        or _banner_profile.default_language
+                    ),
+                )
+                try:
+                    from src.i18n_staging import get_text as _banner_get_text
+                    _banner_title_txt = _banner_get_text("pre_activation_banner_title", _banner_lang)
+                    _banner_later_txt = _banner_get_text("pre_activation_banner_later", _banner_lang)
+                    _banner_proceed_txt = _banner_get_text("pre_activation_banner_proceed", _banner_lang)
+                except Exception:
+                    _banner_title_txt = "Organisational Profile will be fully activated once you are through with this phase."
+                    _banner_later_txt = "Choose how you want to proceed with subscription activation. Selecting the Later Option immediately generates your tenant slug and portal URLs now."
+                    _banner_proceed_txt = "Choose Yes, Proceed to continue directly to subscription activation and checkout before full workspace access opens."
+                st.markdown(
+                    textwrap.dedent(
+                        f"""
+                        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
+                            <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{html.escape(str(_banner_title_txt))}</h3>
+                            <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
+                                {html.escape(str(_banner_later_txt))}<br><br>
+                                {html.escape(str(_banner_proceed_txt))}
+                            </p>
+                        </div>
+                        """
+                    ).strip(),
+                    unsafe_allow_html=True,
+                )
             if st.button("Later Option - Generate Tenant Slug & Portal URLs Now", key="onboarding_later_option_btn", use_container_width=True):
                 try:
                     if tenant_status == "PAYMENT_PENDING":

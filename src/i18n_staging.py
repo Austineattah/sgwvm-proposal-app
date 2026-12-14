@@ -677,6 +677,39 @@ _ONBOARDING_PANEL_STRINGS: dict[str, dict[str, str]] = {
     },
 }
 
+_PRE_ACTIVATION_BANNER_STRINGS: dict[str, dict[str, str]] = {
+    "en": {
+        "pre_activation_banner_title": "Organisational Profile will be fully activated once you are through with this phase.",
+        "pre_activation_banner_later": "Choose how you want to proceed with subscription activation. Selecting the Later Option immediately generates your tenant slug and portal URLs now.",
+        "pre_activation_banner_proceed": "Choose Yes, Proceed to continue directly to subscription activation and checkout before full workspace access opens.",
+    },
+    "fr": {
+        "pre_activation_banner_title": "Le profil organisationnel sera pleinement activ\u00e9 une fois cette \u00e9tape termin\u00e9e.",
+        "pre_activation_banner_later": "Choisissez comment poursuivre l\x27activation de l\x27abonnement. L\x27option Ult\u00e9rieurement g\u00e9n\u00e8re imm\u00e9diatement l\x27identifiant du locataire et les URL du portail.",
+        "pre_activation_banner_proceed": "Choisissez Oui, continuer pour acc\u00e9der directement \u00e0 l\x27activation et au paiement avant l\x27ouverture compl\u00e8te de l\x27espace.",
+    },
+    "de": {
+        "pre_activation_banner_title": "Das Organisationsprofil wird nach Abschluss dieser Phase vollst\u00e4ndig aktiviert.",
+        "pre_activation_banner_later": "W\u00e4hlen Sie, wie Sie mit der Abo-Aktivierung fortfahren m\u00f6chten. Die Option Sp\u00e4ter erzeugt sofort Tenant-Slug und Portal-URLs.",
+        "pre_activation_banner_proceed": "W\u00e4hlen Sie Ja, fortfahren, um direkt zur Abo-Aktivierung und Kasse zu wechseln, bevor der Arbeitsbereich vollst\u00e4ndig freigeschaltet wird.",
+    },
+    "es": {
+        "pre_activation_banner_title": "El perfil organizativo se activar\u00e1 por completo al finalizar esta fase.",
+        "pre_activation_banner_later": "Elija c\u00f3mo continuar con la activaci\u00f3n de la suscripci\u00f3n. Seleccionar la opci\u00f3n M\u00e1s tarde genera al instante el slug y las URL del portal.",
+        "pre_activation_banner_proceed": "Elija S\u00ed, continuar para ir directamente a la activaci\u00f3n y el pago antes de abrir el acceso completo al espacio.",
+    },
+    "ar": {
+        "pre_activation_banner_title": "\u0633\u064a\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u062a\u0646\u0638\u064a\u0645\u064a \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0628\u0639\u062f \u0627\u0644\u0627\u0646\u062a\u0647\u0627\u0621 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u0645\u0631\u062d\u0644\u0629.",
+        "pre_activation_banner_later": "\u0627\u062e\u062a\u0631 \u0643\u064a\u0641\u064a\u0629 \u0627\u0644\u0645\u062a\u0627\u0628\u0639\u0629 \u0644\u062a\u0641\u0639\u064a\u0644 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643. \u064a\u0624\u062f\u064a \u0627\u062e\u062a\u064a\u0627\u0631 \u0644\u0627\u062d\u0642\u064b\u0627 \u0625\u0644\u0649 \u0625\u0646\u0634\u0627\u0621 \u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0645\u0633\u062a\u0623\u062c\u0631 \u0648\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0628\u0648\u0627\u0628\u0629 \u0641\u0648\u0631\u064b\u0627.",
+        "pre_activation_banner_proceed": "\u0627\u062e\u062a\u0631 \u0646\u0639\u0645\u060c \u0645\u062a\u0627\u0628\u0639\u0629 \u0644\u0644\u0627\u0646\u062a\u0642\u0627\u0644 \u0627\u0644\u0645\u0628\u0627\u0634\u0631 \u0625\u0644\u0649 \u062a\u0641\u0639\u064a\u0644 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643 \u0648\u0627\u0644\u062f\u0641\u0639 \u0642\u0628\u0644 \u0641\u062a\u062d \u0627\u0644\u0648\u0635\u0648\u0644 \u0627\u0644\u0643\u0627\u0645\u0644 \u0644\u0645\u0633\u0627\u062d\u0629 \u0627\u0644\u0639\u0645\u0644.",
+    },
+}
+
+for _lc, _entries in _PRE_ACTIVATION_BANNER_STRINGS.items():
+    TRANSLATIONS.setdefault(_lc, {})
+    for _k, _v in _entries.items():
+        TRANSLATIONS[_lc][_k] = _v
+
 for _lc, _entries in _ONBOARDING_PANEL_STRINGS.items():
     TRANSLATIONS.setdefault(_lc, {})
     for _k, _v in _entries.items():
