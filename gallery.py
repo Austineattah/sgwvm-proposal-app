@@ -1,4 +1,4 @@
-"""Country reference flag and hero banner badge helpers for NexusVault."""
+﻿"""Country reference flag and hero banner badge helpers for NexusVault."""
 
 from __future__ import annotations
 
@@ -318,11 +318,11 @@ def get_abbreviated_country_label(code: Any) -> str:
     return normalize_code(code, fallback="NG")
 
 
-def render_hero_jurisdiction_strip(active_code: Any, base_code: str = "NG") -> str:
-    """Render reference country flag at bottom-left when a non-base jurisdiction is active."""
+def render_hero_jurisdiction_strip(active_code: Any, base_code: str = "NG", include_base: bool = False) -> str:
+    """Render reference country flag at bottom-left for active jurisdiction."""
     base_cc = normalize_code(base_code, fallback="NG")
     active_cc = normalize_code(active_code, fallback=base_cc)
-    if active_cc == base_cc:
+    if active_cc == base_cc and not include_base:
         return ""
     active_flag = get_country_flag_markup(active_cc)
     return (

@@ -1,4 +1,4 @@
-def _get_help_text(field_key: str) -> str:
+﻿def _get_help_text(field_key: str) -> str:
     from onboarding_guides import get_help_text
 
     return get_help_text(field_key)
@@ -1051,14 +1051,15 @@ def _single_query_value(value: Any, name: str) -> str | None:
 
 
 def _parse_route() -> tuple[str, str | None, str | None]:
-    if _LEGACY_ROUTING_KEYS.intersection(_query_params.keys()):
+    live_qp = st.query_params
+    if _LEGACY_ROUTING_KEYS.intersection(live_qp.keys()):
         raise ValueError(
             "Legacy routing parameters are not supported. Use the canonical portal URL."
         )
 
-    portal = _single_query_value(_raw_portal, "portal")
-    tenant_slug = _single_query_value(_raw_tenant, "tenant")
-    intake_type = _single_query_value(_raw_intake_type, "type")
+    portal = _single_query_value(live_qp.get("portal"), "portal")
+    tenant_slug = _single_query_value(live_qp.get("tenant"), "tenant")
+    intake_type = _single_query_value(live_qp.get("type"), "type")
 
     if portal is None and tenant_slug is None and intake_type is None:
         return "home", None, None
@@ -7860,15 +7861,19 @@ def _render_home() -> None:
             f'filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.22));" />'
         )
     _hero_lang = str(st.session_state.get("active_language_code") or (getattr(_country_profile, "default_language", "en") if "_country_profile" in locals() and _country_profile is not None else "en")).lower()
-    try:
-        from src.i18n_staging import get_text as _hero_get_text
-        _hero_subtitle = _hero_get_text("hero_subtitle", _hero_lang)
-    except Exception:
-        _hero_subtitle = "Configure organizational scope and deploy a transparent, auditable proposal and KYC intake gateway."
     _active_hero_cc = st.session_state.get("active_country_code") or (getattr(_country_profile, "code", "NG") if "_country_profile" in locals() and _country_profile is not None else "NG")
+    _hero_cc_norm = str(_active_hero_cc or "NG").strip().upper()
+    if _hero_cc_norm == "NG":
+        _hero_subtitle = "Configure organizational scope and deploy a transparent, auditable proposal and KYC intake gateway."
+    else:
+        try:
+            from src.i18n_staging import get_text as _hero_get_text
+            _hero_subtitle = _hero_get_text("hero_subtitle", _hero_lang)
+        except Exception:
+            _hero_subtitle = "Configure organizational scope and deploy a transparent, auditable proposal and KYC intake gateway."
     try:
         from gallery import render_hero_jurisdiction_strip as _nv_render_hero_flags
-        _hero_flag_strip = _nv_render_hero_flags(_active_hero_cc, base_code="NG")
+        _hero_flag_strip = _nv_render_hero_flags(_hero_cc_norm, base_code="NG", include_base=True)
     except Exception:
         _hero_flag_strip = ""
     _hero_strip_block = (
@@ -7880,6 +7885,50 @@ def _render_home() -> None:
         _country_profile.compliance_badge
         if _country_profile is not None
         else "NITDA / NDPA Aligned"
+    )
+    try:
+        from gallery import _COUNTRY_SVG_BADGES as _nv_svg_badges, COUNTRY_FLAG_EMOJI as _nv_flag_emojis
+    except Exception:
+        _nv_svg_badges, _nv_flag_emojis = {}, {}
+    _hero_country_name = html.escape(
+        str(getattr(_country_profile, "name", "") or st.session_state.get("active_country_name") or _hero_cc_norm).strip()
+    )
+    _hero_country_flag_svg = _nv_svg_badges.get(_hero_cc_norm)
+    if not _hero_country_flag_svg:
+        _emoji_flag = _nv_flag_emojis.get(_hero_cc_norm) or html.escape(_hero_cc_norm)
+        _hero_country_flag_svg = f'<span style="font-size: 18px; line-height: 1; flex-shrink: 0;">{_emoji_flag}</span>'
+    if _hero_cc_norm == "NG":
+        safe_heading = "AGENTIC AI PROPOSAL &amp; KYC INTAKE PORTAL"
+        _hero_country_line_1 = "FEDERAL REPUBLIC"
+        _hero_country_line_2 = "OF NIGERIA"
+    else:
+        _hero_country_line_1 = html.escape(_hero_cc_norm)
+        _hero_country_line_2 = _hero_country_name.upper()
+    _hero_seg1_ack_block = (
+        "<style>"
+        "@keyframes nvHeroSeg1Pink {{"
+        "0% {{ text-shadow: 0 0 8px rgba(244, 114, 182, 0.45); color: #f472b6; }}"
+        "50% {{ text-shadow: 0 0 18px rgba(251, 113, 133, 0.85); color: #fbcfe8; }}"
+        "100% {{ text-shadow: 0 0 8px rgba(244, 114, 182, 0.45); color: #f472b6; }}"
+        "}}"
+        ".nv-hero-seg1-ack {{"
+        "margin: 0 0 14px 0;"
+        "padding: 0 0 10px 0;"
+        "border-bottom: 1px solid rgba(244, 114, 182, 0.35);"
+        "font-family: 'Plus Jakarta Sans', sans-serif;"
+        "font-weight: 800;"
+        "font-size: 13.5px;"
+        "line-height: 1.45;"
+        "letter-spacing: 0.2px;"
+        "animation: nvHeroSeg1Pink 2.4s ease-in-out infinite;"
+        "}}"
+        "</style>"
+        "<div class='nv-hero-seg1-ack'>"
+        "Thank you for completing the first segment of your organizational credentials. "
+        "Please review the items below carefully."
+        "</div>"
+        if bool(st.session_state.get("nv_onboard_seg1_completed", False))
+        else ""
     )
     _hero_html = "\n".join(
         line.lstrip()
@@ -7931,6 +7980,7 @@ display: none !important;
 }}
 </style>
 <div class="nv-hero-card">
+{_hero_seg1_ack_block}
 <div style="position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0;">
 <div class="nv-hero-main" style="flex: 1 1 300px; min-width: 0; max-width: 100%;">
 <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 5px;">
@@ -7949,15 +7999,11 @@ display: none !important;
 {html.escape(_hero_subtitle)}
 </p>
 </div>
-<div style="position: absolute; top: 12px; right: 14px; z-index: 2; display: flex; align-items: center; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 10px; padding: 7px 12px; gap: 9px;">
-<svg width="40" height="27" viewBox="0 0 3 2" style="border-radius: 3px; flex-shrink: 0;">
-<rect width="1" height="2" x="0" fill="#008751"/>
-<rect width="1" height="2" x="1" fill="#FFFFFF"/>
-<rect width="1" height="2" x="2" fill="#008751"/>
-</svg>
+<div style="position: absolute; top: 12px; right: 14px; z-index: 2; display: flex; align-items: center; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 10px; padding: 7px 12px; gap: 9px;">
+{_hero_country_flag_svg}
 <div style="line-height: 1.15;">
-<div style="color: #f8fafc; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; font-family: 'Plus Jakarta Sans', sans-serif;">FEDERAL REPUBLIC</div>
-<div style="color: #34d399; font-size: 9px; font-weight: 700; letter-spacing: 0.4px; font-family: 'Plus Jakarta Sans', sans-serif;">OF NIGERIA</div>
+<div style="color: #f8fafc; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; font-family: 'Plus Jakarta Sans', sans-serif;">{_hero_country_line_1}</div>
+<div style="color: #38bdf8; font-size: 9px; font-weight: 700; letter-spacing: 0.4px; font-family: 'Plus Jakarta Sans', sans-serif;">{_hero_country_line_2}</div>
 </div>
 </div>
 </div>
@@ -8665,11 +8711,49 @@ display: none !important;
                 "NGO & Donor Grant Node",
                 "Sovereign Academic Research Node",
             ]
-        _tier_idx = (
-            _tier_options.index(_draft_seed["sub_package"])
-            if _draft_seed.get("sub_package") in _tier_options
-            else 0
-        )
+        _live_ent_key = f"nv_onboard_entity_type_{_seed_nonce}"
+        _seed_entity_val = str(
+            st.session_state.get(_live_ent_key)
+            or _draft_seed.get("entity_type")
+            or st.session_state.get("onboarding_edit_entity_type")
+            or st.session_state.get("entity_type")
+            or ""
+        ).strip().lower()
+        _auto_tier_candidate = ""
+        if _tier_options:
+            if any(k in _seed_entity_val for k in ("university", "polytechnic", "research", "academic")):
+                _auto_tier_candidate = next((t for t in _tier_options if "academic" in t.lower() or "research" in t.lower()), "")
+            elif any(k in _seed_entity_val for k in ("ngo", "funder", "humanitarian", "foundation", "civil society")):
+                _auto_tier_candidate = next((t for t in _tier_options if "ngo" in t.lower() or "grant" in t.lower() or "donor" in t.lower()), "")
+            elif any(k in _seed_entity_val for k in ("parliament", "legislative", "assembly", "directorate")):
+                _auto_tier_candidate = next((t for t in _tier_options if "legislative" in t.lower() or "statutory" in t.lower()), "")
+            elif any(k in _seed_entity_val for k in ("ministry", "agency", "mda", "parastatal", "state ")):
+                _auto_tier_candidate = next((t for t in _tier_options if "government" in t.lower() or "parastatal" in t.lower() or "sovereign" in t.lower()), "")
+            elif any(k in _seed_entity_val for k in ("company", "enterprise", "commercial", "private limited")):
+                _auto_tier_candidate = next((t for t in _tier_options if "enterprise" in t.lower() or "commercial" in t.lower()), "")
+        _prev_auto_tier = str(st.session_state.get("nv_onboard_detected_tier") or "")
+        _tier_manual_override = bool(st.session_state.get("nv_onboard_tier_manual_override", False))
+        _tier_key_cur = f"nv_onboard_sub_package_{_seed_nonce}"
+        if _auto_tier_candidate in _tier_options and _auto_tier_candidate != _prev_auto_tier:
+            st.session_state["nv_onboard_tier_manual_override"] = False
+            _tier_manual_override = False
+            st.session_state[_tier_key_cur] = _auto_tier_candidate
+            st.session_state["nv_onboard_selected_tier"] = _auto_tier_candidate
+        if _tier_manual_override and st.session_state.get("nv_onboard_selected_tier") in _tier_options:
+            _preferred_tier = st.session_state["nv_onboard_selected_tier"]
+            st.session_state[_tier_key_cur] = _preferred_tier
+        elif _auto_tier_candidate in _tier_options:
+            _preferred_tier = _auto_tier_candidate
+            st.session_state[_tier_key_cur] = _preferred_tier
+        elif _tier_key_cur in st.session_state and st.session_state[_tier_key_cur] in _tier_options:
+            _preferred_tier = st.session_state[_tier_key_cur]
+        elif _draft_seed.get("sub_package") in _tier_options:
+            _preferred_tier = _draft_seed["sub_package"]
+            st.session_state[_tier_key_cur] = _preferred_tier
+        else:
+            _preferred_tier = _tier_options[0] if _tier_options else ""
+        st.session_state["nv_onboard_detected_tier"] = _auto_tier_candidate or (_tier_options[0] if _tier_options else "")
+        _tier_idx = _tier_options.index(_preferred_tier) if (_preferred_tier in _tier_options) else 0
         _theme_options = tuple(db.TENANT_UI_THEMES)
         _theme_seed = db.normalize_tenant_ui_theme(_draft_seed.get("ui_theme"))
         _theme_idx = _theme_options.index(_theme_seed)
@@ -8794,6 +8878,9 @@ display: none !important;
                     help=_get_help_text("subscription_tier"),
                     key=f"nv_onboard_sub_package_{_seed_nonce}",
                 )
+                if sub_package != st.session_state.get("nv_onboard_detected_tier"):
+                    st.session_state["nv_onboard_tier_manual_override"] = True
+                st.session_state["nv_onboard_selected_tier"] = sub_package
             with col_d:
                 uploaded_logo = st.file_uploader(
                     _logo_upload_label,
@@ -8848,6 +8935,10 @@ display: none !important;
                 }
                 st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
                 _persist_client_working_environment(_live_draft_snapshot)
+                if legal_consent_accepted:
+                    st.session_state["nv_onboard_seg1_completed"] = True
+                    st.session_state["nv_onboard_next_stage_unlocked"] = True
+                    st.rerun()
     if "legal_consent_accepted" not in locals():
         legal_consent_accepted = bool(
             st.session_state.get("nv_onboarding_legal_consent_chk", False)
@@ -10299,19 +10390,31 @@ else:
         else:
             try:
                 db.init_db()
-                _lookup_slug = _tenant_slug
+                _lookup_slug = str(_tenant_slug or "").strip().lower()
                 _role_gate_err = None
                 if _portal in {"frontdesk", "admin"}:
                     _resolved_base, _eff_gate_slug, _role_gate_err = _resolve_role_gate_route(
-                        _tenant_slug, _portal
+                        _lookup_slug, _portal
                     )
                     if _role_gate_err is not None or not _resolved_base:
-                        _tenant = None
+                        _tenant = db.get_tenant_by_slug(_lookup_slug)
+                        if _tenant is not None and str(_tenant.get("status", "")).strip().upper() in {"ACTIVE", "DEMO_ACTIVE"} and not bool(_tenant.get("is_deleted")):
+                            _role_gate_err = None
+                            _lookup_slug = str(_tenant.get("tenant_slug") or _lookup_slug).strip().lower()
+                        else:
+                            _tenant = None
                     else:
-                        _lookup_slug = _resolved_base
+                        _lookup_slug = str(_resolved_base).strip().lower()
                         _tenant = db.get_tenant_by_slug(_lookup_slug)
                 else:
-                    _tenant = db.get_tenant_by_slug(_tenant_slug)
+                    _tenant = db.get_tenant_by_slug(_lookup_slug)
+                    if _tenant is None and _lookup_slug:
+                        for _sfx in ("-desk", "-admin", "-vendor", "-internal", "-registry"):
+                            if _lookup_slug.endswith(_sfx) and len(_lookup_slug) > len(_sfx):
+                                _tenant = db.get_tenant_by_slug(_lookup_slug[: -len(_sfx)])
+                                if _tenant is not None:
+                                    _lookup_slug = str(_tenant.get("tenant_slug") or _lookup_slug[: -len(_sfx)]).strip().lower()
+                                    break
             except (sqlite3.Error, RuntimeError):
                 logging.exception("Tenant lookup failed.")
                 _render_route_error(
