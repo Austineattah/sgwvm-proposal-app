@@ -7594,7 +7594,7 @@ def _render_home() -> None:
             st.error("Unable to load the onboarding lifecycle status.")
             return
 
-        tenant_slug = str(tenant_row["slug"])
+        _raw_slug = str(st.session_state.get("onboarded_tenant_slug") or tenant_row["slug"]).strip().lower(); _reg_row = db.get_tenant_by_slug(_raw_slug) if _raw_slug else None; _org_norm = str(tenant_row.get("org_name") or "").strip().casefold(); _matched_reg = next((r for r in (db.list_tenants() if _reg_row is None else []) if not r.get("is_deleted") and str(r.get("full_corporation_name") or "").strip().casefold() == _org_norm and _org_norm), None) if _reg_row is None else _reg_row; tenant_slug = str((_matched_reg or {}).get("tenant_slug") or _raw_slug).strip().lower()
         st.session_state["tenant_slug"] = tenant_slug
         st.session_state["onboarding_success"] = True
         vendor_url = _tenant_portal_url("vendor", tenant_slug, "unsolicited")
