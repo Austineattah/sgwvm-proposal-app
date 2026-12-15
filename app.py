@@ -8121,7 +8121,16 @@ display: none !important;
 
     _sanitize_stale_streamlit_form_state()
     _active_showcase = st.session_state.get("onboarding_showcase_tab")
-    _sc_lang = str(st.session_state.get("active_language_code") or "en").lower()
+    _sc_cc = str(st.session_state.get("active_country_code") or st.session_state.get("country_code") or (getattr(_country_profile, "code", "NG") if "_country_profile" in locals() and _country_profile is not None else "NG")).strip().upper()
+    _sc_raw_lang = str(st.session_state.get("active_language_code") or "en").strip().lower()
+    if _sc_cc == "NG":
+        _sc_lang = "en"
+        if st.session_state.get("active_language_code") == "ar":
+            st.session_state["active_language_code"] = "en"
+        if st.session_state.get("language_code") == "ar":
+            st.session_state["language_code"] = "en"
+    else:
+        _sc_lang = _sc_raw_lang or "en"
     try:
         from src.i18n_staging import get_text as _sc_get_text
     except Exception:
