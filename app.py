@@ -7616,8 +7616,8 @@ def _render_home() -> None:
                     textwrap.dedent(
                         r"""
                         <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                            <h3 style="color: #00E676; margin: 0 0 12px 0; text-transform: uppercase;">ORGANISATIONAL PROFILE WILL BE FULLY ACTIVATED ONCE YOU ARE THROUGH WITH THIS PHASE.</h3>
-                            <p style="color: #00E676; margin: 0; line-height: 1.7; font-weight: 600; text-transform: uppercase;">
+                            <h3 style="color: #FFFFFF; font-weight: 700; margin: 0 0 12px 0; text-transform: uppercase; -webkit-font-smoothing: antialiased;">ORGANISATIONAL PROFILE WILL BE FULLY ACTIVATED ONCE YOU ARE THROUGH WITH THIS PHASE.</h3>
+                            <p style="color: #FFFFFF; font-weight: 700; line-height: 1.7; text-transform: uppercase; -webkit-font-smoothing: antialiased;">
                                 CHOOSE LATER (14-DAY FREE DEMO WORKSPACE): YOUR ORGANISATION ID (TENANT SLUG) AND PORTAL LINKS GENERATE IMMEDIATELY SO YOU CAN LOG IN AND TEST THE PLATFORM RIGHT AWAY WITHOUT PAYING NOW. THIS OPENS A 14-DAY DEMO WORKSPACE WITH A TRIAL REMINDER AND EXPIRY NOTICE. ONCE THE 14 DAYS RUN OUT WITHOUT PAYMENT/RENEWAL, WORKSPACE ACCESS WILL PAUSE UNTIL YOU COMPLETE SUBSCRIPTION PAYMENT.<br><br>
                                 CHOOSE YES, PROCEED (SUBSCRIPTION ACTIVATION): TAKES YOU STRAIGHT TO SUBSCRIPTION ACTIVATION AND PAYMENT RATHER THAN STARTING THE 14-DAY DEMO. IF YOUR PAYMENT OR SUBSCRIPTION CONFIRMATION IS STILL PENDING, YOU WILL BE DIRECTED TO COMPLETE CHECKOUT BEFORE FULL WORKSPACE ACCESS OPENS.
                             </p>
@@ -9069,6 +9069,9 @@ display: none !important;
                 _confirm_similar_name = bool(
                     st.session_state.get("confirm_similar_tenant_name", False)
                 )
+                _allow_resume_existing_org = bool(
+                    st.session_state.get("resume_existing_tenant_org", False)
+                )
                 db.create_tenant_onboarding(
                     {
                         "tenant_slug": tenant_slug,
@@ -9083,6 +9086,7 @@ display: none !important;
                         "language_code": _onboard_language_code,
                         "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
                         "confirm_similar_name": _confirm_similar_name,
+                        "allow_resume_existing_org": _allow_resume_existing_org,
                     }
                 )
                 lifecycle_database = NexusDatabaseAdapter()
@@ -9109,13 +9113,22 @@ display: none !important;
                         "I confirm this is a distinct organization and want to proceed.",
                         key="confirm_similar_tenant_name",
                     )
+                elif "already exists (" in _err_msg and "already registered." not in _err_msg:
+                    st.session_state["resume_existing_warning_msg"] = _err_msg
+                    st.warning(_err_msg)
+                    st.checkbox(
+                        "Resume and update the existing matching organization record.",
+                        key="resume_existing_tenant_org",
+                    )
                 else:
                     st.session_state.pop("similar_name_warning_msg", None)
+                    st.session_state.pop("resume_existing_warning_msg", None)
                     st.error(f"Tenant onboarding failed: {exc}")
             else:
                 st.session_state.pop("confirm_similar_tenant_name", None)
                 st.session_state.pop("similar_name_warning_msg", None)
-                st.session_state["current_client_id"] = client_id
+                st.session_state.pop("resume_existing_tenant_org", None)
+                st.session_state.pop("resume_existing_warning_msg", None)
                 st.session_state["entity_type"] = entity_type
                 st.session_state["corp_name"] = org
                 st.session_state["corp_email"] = email

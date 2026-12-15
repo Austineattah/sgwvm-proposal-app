@@ -5734,11 +5734,16 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 tenant_slug,
                 organization_name,
             )
+            resuming_existing = False
             if name_eval["has_hard_block"]:
                 if name_eval["exact_slug_conflict"]:
                     raise ValueError(f"Tenant slug '{tenant_slug}' is already registered.")
-                matched = name_eval["exact_name_matches"][0]["full_corporation_name"]
-                raise ValueError(f"An organization matching '{organization_name}' already exists ('{matched}').")
+                if bool(onboarding_data.get("allow_resume_existing_org")) and name_eval["exact_name_matches"]:
+                    tenant_slug = str(name_eval["exact_name_matches"][0]["tenant_slug"]).strip().lower()
+                    resuming_existing = True
+                else:
+                    matched = name_eval["exact_name_matches"][0]["full_corporation_name"]
+                    raise ValueError(f"An organization matching '{organization_name}' already exists ('{matched}').")
             if name_eval["similar_name_matches"] and not bool(onboarding_data.get("confirm_similar_name")):
                 similar_labels = ", ".join(
                     f"{m['full_corporation_name']} ({m['tenant_slug']})"
@@ -5751,6 +5756,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     tenant_slug, full_corporation_name, institution_category,
                     apex_title, sub_directorates_json, logo_path, status, activated_at, ui_theme
                 ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                ON CONFLICT(tenant_slug) DO UPDATE SET full_corporation_name = excluded.full_corporation_name, institution_category = excluded.institution_category, apex_title = excluded.apex_title, sub_directorates_json = excluded.sub_directorates_json, logo_path = excluded.logo_path, status = 'ACTIVE', activated_at = excluded.activated_at, ui_theme = excluded.ui_theme
                 """,
                 (
                     tenant_slug,
@@ -5773,6 +5779,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     payment_reference_prefix, lodgment_instructions,
                     updated_at, updated_by
                 ) VALUES (?, '', NULL, '', NULL, ?, 0, ?, ?, '', '', '', '', '', ?, ?)
+                ON CONFLICT(tenant_slug) DO UPDATE SET service_head = excluded.service_head, fee_amount_minor = excluded.fee_amount_minor, currency = excluded.currency, payment_mode = excluded.payment_mode, updated_at = excluded.updated_at, updated_by = excluded.updated_by
                 """,
                 (
                     tenant_slug,
@@ -5788,6 +5795,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 INSERT INTO tenant_onboarding_contacts (
                     tenant_slug, admin_email, admin_phone, created_at
                 ) VALUES (?, ?, ?, ?)
+                ON CONFLICT(tenant_slug) DO UPDATE SET admin_email = excluded.admin_email, admin_phone = excluded.admin_phone, created_at = excluded.created_at
                 """,
                 (tenant_slug, admin_email, admin_phone, created_at),
             )
