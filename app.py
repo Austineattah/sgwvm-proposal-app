@@ -7603,72 +7603,72 @@ def _render_home() -> None:
         tenant_status = str(tenant_row["status"]).strip().upper()
         _awaiting_sub_choice = bool(st.session_state.get("show_tenant_checkout")) or tenant_status in {"PENDING_ACTIVATION", "PAYMENT_PENDING"}
         _later_chosen = bool(st.session_state.get("onboarding_later_option_selected")) or tenant_status in {"DEMO_ACTIVE", "SUBSCRIBED", "ACTIVE"}
-        if _awaiting_sub_choice and not _later_chosen:
-            _banner_cc = str(
-                (tenant_row.get("country_code") if isinstance(tenant_row, Mapping) else "")
-                or st.session_state.get("active_country_code")
-                or st.session_state.get("country_code")
-                or st.session_state.get("nv_onboarding_country_select")
-                or "NG"
-            ).strip().upper()
-            if _banner_cc == "NG":
-                st.markdown(
-                    textwrap.dedent(
-                        r"""
-                        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                            <h3 style="color: #FFFFFF; font-weight: 700; margin: 0 0 12px 0; text-transform: uppercase; -webkit-font-smoothing: antialiased;">ORGANISATIONAL PROFILE WILL BE FULLY ACTIVATED ONCE YOU ARE THROUGH WITH THIS PHASE.</h3>
-                            <p style="color: #FFFFFF; font-weight: 700; line-height: 1.7; text-transform: uppercase; -webkit-font-smoothing: antialiased;">
-                                CHOOSE LATER (14-DAY FREE DEMO WORKSPACE): YOUR ORGANISATION ID (TENANT SLUG) AND PORTAL LINKS GENERATE IMMEDIATELY SO YOU CAN LOG IN AND TEST THE PLATFORM RIGHT AWAY WITHOUT PAYING NOW. THIS OPENS A 14-DAY DEMO WORKSPACE WITH A TRIAL REMINDER AND EXPIRY NOTICE. ONCE THE 14 DAYS RUN OUT WITHOUT PAYMENT/RENEWAL, WORKSPACE ACCESS WILL PAUSE UNTIL YOU COMPLETE SUBSCRIPTION PAYMENT.<br><br>
-                                CHOOSE YES, PROCEED (SUBSCRIPTION ACTIVATION): TAKES YOU STRAIGHT TO SUBSCRIPTION ACTIVATION AND PAYMENT RATHER THAN STARTING THE 14-DAY DEMO. IF YOUR PAYMENT OR SUBSCRIPTION CONFIRMATION IS STILL PENDING, YOU WILL BE DIRECTED TO COMPLETE CHECKOUT BEFORE FULL WORKSPACE ACCESS OPENS.
-                            </p>
-                        </div>
-                        """
-                    ).strip(),
-                    unsafe_allow_html=True,
-                )
-            else:
-                _banner_profile = get_country_profile(_banner_cc, fallback="NG")
-                _banner_lang = _resolve_country_language(
-                    country_code=_banner_profile.code,
-                    country_name=_banner_profile.name,
-                    fallback_lang=(
-                        st.session_state.get("active_language_code")
-                        or st.session_state.get("language_code")
-                        or _banner_profile.default_language
-                    ),
-                )
-                try:
-                    from src.i18n_staging import get_text as _banner_get_text
-                    _banner_title_txt = _banner_get_text("pre_activation_banner_title", _banner_lang)
-                    _banner_later_txt = _banner_get_text("pre_activation_banner_later", _banner_lang)
-                    _banner_proceed_txt = _banner_get_text("pre_activation_banner_proceed", _banner_lang)
-                except Exception:
-                    _banner_title_txt = "Organisational Profile will be fully activated once you are through with this phase."
-                    _banner_later_txt = "Choose how you want to proceed with subscription activation. Selecting the Later Option immediately generates your tenant slug and portal URLs now."
-                    _banner_proceed_txt = "Choose Yes, Proceed to continue directly to subscription activation and checkout before full workspace access opens."
-                st.markdown(
-                    textwrap.dedent(
-                        f"""
-                        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border: 1px solid #6366f1; border-left: 5px solid #818cf8; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
-                            <h3 style="color: #f8fafc; margin: 0 0 12px 0;">{html.escape(str(_banner_title_txt))}</h3>
-                            <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                                {html.escape(str(_banner_later_txt))}<br><br>
-                                {html.escape(str(_banner_proceed_txt))}
-                            </p>
-                        </div>
-                        """
-                    ).strip(),
-                    unsafe_allow_html=True,
-                )
-            if st.button("Later Option - Generate Tenant Slug & Portal URLs Now", key="onboarding_later_option_btn", use_container_width=True):
-                try:
-                    if tenant_status == "PAYMENT_PENDING":
-                        engine.choose_subscription(tenant_id, commence_now=False)
-                except Exception:
-                    logging.exception("Deferred subscription choice failed for tenant %s.", tenant_id)
-                st.session_state["onboarding_later_option_selected"] = True
-                st.session_state["show_tenant_checkout"] = False
-                st.rerun()
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        # Consolidated into unified onboarding card in src/tenant_banner.py
+        if st.button("Later Option - Generate Tenant Slug & Portal URLs Now", key="onboarding_later_option_btn", use_container_width=True):
+            try:
+                if tenant_status == "PAYMENT_PENDING":
+                    engine.choose_subscription(tenant_id, commence_now=False)
+            except Exception:
+                logging.exception("Deferred subscription choice failed for tenant %s.", tenant_id)
+            st.session_state["onboarding_later_option_selected"] = True
+            st.session_state["show_tenant_checkout"] = False
+            st.rerun()
         render_tenant_banner(tenant_row, engine)
         if tenant_status == "DEMO_ACTIVE":
             st.markdown(
@@ -7684,7 +7684,6 @@ def _render_home() -> None:
                 ).strip(),
                 unsafe_allow_html=True,
             )
-            st.code(org_url, language=None)
             st.markdown(
                 textwrap.dedent(
                     r"""
@@ -8028,7 +8027,7 @@ display: none !important;
 </div>
 """.splitlines()
     )
-    st.markdown(_hero_html, unsafe_allow_html=True)
+    if not (bool(st.session_state.get("onboarding_review_mode", False)) and not bool(st.session_state.get("onboarding_submitted", False))): st.markdown(_hero_html, unsafe_allow_html=True)
     if _country_profile is not None:
         try:
             from src.i18n_staging import get_text as _i18n_text, is_rtl_language as _i18n_rtl
@@ -8247,13 +8246,13 @@ display: none !important;
             height=1,
             width=0,
         )
-    st.markdown(
+    if not (bool(st.session_state.get("onboarding_review_mode", False)) and not bool(st.session_state.get("onboarding_submitted", False))): st.markdown(
         '<div class="nv-panel-fade" style="margin: clamp(14px, 2vw, 24px) auto clamp(10px, 1.4vw, 16px) auto; padding: 6px 12px; text-align: center; font-weight: 900; font-size: clamp(0.82rem, 1.15vw, 0.98rem); letter-spacing: 0.08em; text-transform: uppercase; color: #22c55e;">' + _sc_txt("onboarding_tabs_scope_prompt", "CLICK THROUGH EACH OF THE 4 TABS AND GET THE SCOPE BEFORE PROCEEDING.") + '</div>',
         unsafe_allow_html=True,
     )
-    _box_cols = st.columns(4, gap="small")
+    _box_cols = None if (bool(st.session_state.get("onboarding_review_mode", False)) and not bool(st.session_state.get("onboarding_submitted", False))) else st.columns(4, gap="small")
     for _idx, (_b_key, _b_widget_key, _b_label, _b_bg, _b_accent) in enumerate(_nv_box_specs):
-        with _box_cols[_idx]:
+        if _box_cols is not None:
             _prefix = "\u25b8 " if _active_box == _b_key else ""
             if st.button(f"{_prefix}{_b_label}", key=_b_widget_key, use_container_width=True):
                 _next_box = None if st.session_state.get("nv_active_box") == _b_key else _b_key
@@ -8513,8 +8512,9 @@ display: none !important;
                     db.TENANT_UI_THEMES[db.DEFAULT_TENANT_UI_THEME],
                 ),
             },
+            {"Field": "Institutional Logo", "Value": (getattr(uploaded_logo, "name", None) or ("Attached" if uploaded_logo else "None"))},
         ]
-        st.table(_summary_rows)
+        st.table([{k: (str(v).strip() or "-") for k, v in r.items()} for r in _summary_rows])
         _rev_col_edit, _rev_col_confirm = st.columns(2)
         with _rev_col_edit:
             if st.button("Edit Organizational Credentials", key="nv_edit_onboarding_credentials_btn", use_container_width=True):
@@ -8665,7 +8665,7 @@ display: none !important;
                         logging.exception("Returning tenant lookup failed for %s.", _q_raw)
                         st.warning(f"Could not query saved tenant records: {_lk_exc}")
                 if isinstance(_hydrated, dict) and any(str(_hydrated.get(k) or "").strip() for k in ("org", "email", "admin_email")):
-                    st.session_state["onboarding_draft_payload"] = _hydrated
+                    st.session_state["onboarding_draft_payload"] = {**dict(st.session_state.get("onboarding_draft_payload") or {}), **{k: v for k, v in _hydrated.items() if str(v or "").strip() or k not in dict(st.session_state.get("onboarding_draft_payload") or {})}}
                     st.session_state[_nonce_key] = int(st.session_state.get(_nonce_key) or 0) + 1
                     _persist_client_working_environment()
                     st.success(f"Loaded record for '{_q_raw}' into onboarding form.")
@@ -8678,7 +8678,7 @@ display: none !important;
                 st.info(f"Resuming saved incomplete client tenant draft{_stamp}. Complete any remaining fields below.")
             else:
                 st.info("No saved incomplete client tenant draft found yet. Enter a slug/email above or fill out the form below.")
-            _draft_seed = st.session_state.get("onboarding_draft_payload") or {}
+            _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
         else:
             _draft_seed = dict(st.session_state.get("onboarding_draft_payload") or {})
         _onboard_profile = _country_profile if "_country_profile" in locals() and _country_profile is not None else get_country_profile(st.session_state.get("active_country_code") or "NG", fallback="NG")
@@ -8960,7 +8960,7 @@ display: none !important;
                     "sub_package": sub_package,
                     "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
                 }
-                st.session_state["onboarding_draft_payload"] = _live_draft_snapshot
+                st.session_state["onboarding_draft_payload"] = {**dict(st.session_state.get("onboarding_draft_payload") or {}), **{k: v for k, v in _live_draft_snapshot.items() if str(v or "").strip() or k == "ui_theme"}}
                 _persist_client_working_environment(_live_draft_snapshot)
                 if legal_consent_accepted:
                     st.session_state["nv_onboard_seg1_completed"] = True
@@ -9066,9 +9066,13 @@ display: none !important;
                         or getattr(_onboard_profile, "default_language", "en")
                     ),
                 )
-                _confirm_similar_name = bool(
-                    st.session_state.get("confirm_similar_tenant_name", False)
-                )
+                _cand_email = str(email or admin_email or "").strip().casefold()
+                _cand_phone = "".join(ch for ch in str(phone or "") if ch.isdigit()) or str(phone or "").strip().casefold()
+                _cand_addr = str(address or "").strip().casefold()
+                _cand_inst_addr = str((locals().get("institutional_address") or locals().get("org_address") or address or "")).strip().casefold()
+                _prior_tenants = [r for r in (db.list_tenants() if hasattr(db,"list_tenants") else []) if isinstance(r,dict) and not r.get("is_deleted")]
+                _auto_confirm_similar = bool(_prior_tenants) and all(_cand_email and _cand_email != str(r.get("admin_email") or r.get("email") or "").strip().casefold() and _cand_phone and _cand_phone != ("".join(ch for ch in str(r.get("admin_phone") or r.get("phone") or "") if ch.isdigit()) or str(r.get("admin_phone") or r.get("phone") or "").strip().casefold()) and _cand_addr and _cand_addr != str(r.get("address") or r.get("corp_address") or "").strip().casefold() and _cand_inst_addr and _cand_inst_addr != str(r.get("institutional_address") or r.get("org_address") or r.get("address") or "").strip().casefold() for r in _prior_tenants)
+                _confirm_similar_name = bool(st.session_state.get("confirm_similar_tenant_name", False)) or _auto_confirm_similar
                 _allow_resume_existing_org = bool(
                     st.session_state.get("resume_existing_tenant_org", False)
                 )
@@ -9154,6 +9158,7 @@ display: none !important;
                 st.session_state.pop("onboarding_draft_payload", None)
                 st.session_state.pop("_draft_last_saved", None)
                 st.session_state.pop("onboarding_legal_consent_verified", None)
+                st.session_state.pop("onboarding_draft_logo", None)
                 _dm_clear_draft("corporate_onboarding", scope_id="onboarding_portal")
                 _db_clear_working_state("draft::corporate_onboarding")
                 _persist_client_working_environment()

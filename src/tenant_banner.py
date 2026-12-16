@@ -71,48 +71,33 @@ def render_tenant_banner(
         return
 
     if status == TenantStatus.PENDING_ACTIVATION:
+        safe_org = html.escape(org_name)
+        safe_email = html.escape(admin_email or "Not provided")
         st.markdown(
-            f"""
-            <div style="background:linear-gradient(135deg,#071324 0%,#0E243D 100%);
-                        border:1.5px solid #38BDF8;border-radius:14px;padding:1.45rem 1.6rem;
-                        margin:0.75rem 0 1.25rem 0;color:#F8FAFC;
-                        box-shadow:0 12px 32px rgba(2,12,27,0.38);">
-                <div style="font-size:0.75rem;letter-spacing:0.14em;font-weight:800;color:#38BDF8;text-transform:uppercase;margin-bottom:0.45rem;">
-                    INSTITUTIONAL ONBOARDING CONFIRMATION &bull; {html.escape(org_name.upper())}
+            f"""<div style="background:linear-gradient(135deg,#071324 0%,#0F2942 60%,#0A192F 100%);border:1.5px solid #38BDF8;border-left:6px solid #38BDF8;border-radius:16px;padding:1.85rem 2rem;margin:1rem 0 1.5rem 0;color:#FFFFFF;box-shadow:0 14px 34px rgba(2,8,23,0.45);">
+                <div style="font-size:1.25rem;font-weight:800;letter-spacing:0.01em;color:#FFFFFF;margin-bottom:0.85rem;">Institutional Onboarding Confirmation</div>
+                <p style="font-size:1rem;font-weight:500;line-height:1.75;color:#FFFFFF;margin:0 0 1rem 0;">Your organisational credentials for <strong style="color:#FFFFFF;">{safe_org}</strong> have been verified and onboarded. Complete this final step to activate your dedicated workspace.</p>
+                <div style="font-size:0.96rem;line-height:1.7;color:#FFFFFF;padding:0.75rem 1rem;background:rgba(15,23,42,0.65);border-radius:10px;border:1px solid rgba(125,211,252,0.25);margin-bottom:1.25rem;">&bull; <strong>Registered Admin Login:</strong> <code style="color:#FFFFFF;">{safe_email}</code></div>
+                <div style="font-size:1.05rem;font-weight:700;color:#FFFFFF;margin-bottom:0.85rem;">How would you like to proceed with your subscription?</div>
+                <div style="display:grid;gap:1rem;padding-top:0.85rem;border-top:1px solid rgba(148,163,184,0.3);font-size:0.95rem;line-height:1.75;color:#FFFFFF;">
+                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Select "Later" (14-Day Free Demo Workspace):</strong> Your Organisation ID (Tenant Slug) and portal links will be generated immediately, allowing you to log in and explore the platform at no upfront cost. This launches a 14-day trial workspace with automated expiry reminders. Once the trial period ends without renewal, workspace access will be temporarily paused until subscription payment is completed.</div>
+                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Select "Yes, Proceed" (Full Subscription Activation):</strong> Bypass the trial and proceed directly to subscription checkout and activation. If your payment or subscription confirmation is still pending, you will be routed to complete checkout before full workspace access is unlocked.</div>
                 </div>
-                <div style="font-size:1.08rem;font-weight:800;line-height:1.5;letter-spacing:0.02em;color:#FFFFFF;text-transform:uppercase;">
-                    YOUR ORGANIZATIONAL CREDENTIALS HAVE BEEN ONBOARDED. TO ACTIVATE YOUR ORGANIZATIONAL SLUG WORKSPACE WOULD YOU LIKE TO PROCEED WITH SUBSCRIPTION DETAILS?
-                </div>
-                <div style="margin-top:0.75rem;font-size:0.84rem;color:#CBD5E1;">
-                    <strong>ADMIN LOGIN:</strong> <code>{html.escape(admin_email)}</code>
-                </div>
-                </div>
-            </div>
-            """,
+            </div>""",
             unsafe_allow_html=True,
         )
-
-        col_yes, col_later = st.columns(2)
+        st.write("")
+        col_yes, col_later = st.columns(2, gap="large")
         with col_yes:
-            if st.button(
-                "YES PROCEED",
-                type="primary",
-                use_container_width=True,
-                key=f"btn_yes_proceed_{tenant_id}",
-            ):
+            if st.button("Yes, Proceed", type="primary", use_container_width=True, key=f"btn_yes_proceed_{tenant_id}"):
                 try:
                     engine.choose_subscribe(tenant_id)
                     st.session_state["show_tenant_checkout"] = True
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Unable to launch subscription gateway: {exc}")
-
         with col_later:
-            if st.button(
-                "LATER",
-                use_container_width=True,
-                key=f"btn_later_{tenant_id}",
-            ):
+            if st.button("Later", use_container_width=True, key=f"btn_later_{tenant_id}"):
                 try:
                     engine.choose_demo(tenant_id); _db_path = Path(__file__).resolve().parent.parent / "nexus_sovereign.db"; _conn = sqlite3.connect(str(_db_path)); _conn.execute("UPDATE tenants SET status = ? WHERE tenant_slug = ? AND is_deleted = 0 AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ('ACTIVE', 'SUBSCRIBED')", ("DEMO_ACTIVE", slug)); _conn.commit(); _conn.close()
                     st.session_state["show_tenant_checkout"] = False
@@ -135,7 +120,7 @@ def render_tenant_banner(
                     WORKSPACE ACTIVATION DEFERRED &bull; {html.escape(org_name.upper())}
                 </div>
                 <div style="font-size:1.12rem;font-weight:800;line-height:1.5;letter-spacing:0.03em;color:#FFFFFF;text-transform:uppercase;">
-                    YOUR ORGANIZATIONAL CREDENTIALS HAVE BEEN SUCCESSFULLY ONBOARDED, AWAITING ACTIVATION.
+                    YOUR ORGANIZATIONAL CREDENTIALS HAVE BEEN SUCCESSFULLY ONBOARDED.
                 </div>
                 <div style="margin-top:0.8rem;font-size:0.85rem;color:#FDE68A;line-height:1.6;">
                     <strong>RETURNING TENANT LOGIN CREDENTIALS:</strong><br/>

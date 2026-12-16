@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -401,6 +401,11 @@ def render_tenant_checkout(
                 )
 
     st.markdown("---")
-    if st.button("Back to Tenant Status Overview", key=f"btn_back_overview_{tenant_id}"):
+    if st.button("Back to Status Review", key=f"btn_back_status_review_{tenant_id}", use_container_width=True):
         st.session_state["show_tenant_checkout"] = False
+        try:
+            if str(status_label).strip().upper() == "PAYMENT_PENDING":
+                engine.database.transition_tenant(tenant_id, expected_status="PAYMENT_PENDING", status="PENDING_ACTIVATION", is_activated=False)
+        except Exception:
+            pass
         st.rerun()

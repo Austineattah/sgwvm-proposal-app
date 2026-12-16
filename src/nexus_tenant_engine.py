@@ -56,7 +56,7 @@ _TRANSITIONS: dict[TenantStatus, frozenset[TenantStatus]] = {
         {TenantStatus.PAYMENT_PENDING, TenantStatus.DEMO_ACTIVE, TenantStatus.SUBSCRIBED}
     ),
     TenantStatus.PAYMENT_PENDING: frozenset(
-        {TenantStatus.SUBSCRIBED, TenantStatus.EXPIRED}
+        {TenantStatus.PENDING_ACTIVATION, TenantStatus.SUBSCRIBED, TenantStatus.EXPIRED}
     ),
     TenantStatus.DEMO_ACTIVE: frozenset(
         {TenantStatus.SUBSCRIBED, TenantStatus.EXPIRED}
