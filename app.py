@@ -9024,6 +9024,8 @@ display: none !important;
             email = corp_email.strip()
             phone = corp_phone.strip()
             address = corp_address.strip()
+        if "_seed_nonce" not in locals():
+            _seed_nonce = int(st.session_state.get("nv_onboarding_seed_nonce") or 0)
         _desk_pw_val = str(st.session_state.get(f"nv_onboard_desk_pw_{_seed_nonce}", "") or "").strip()
         _desk_pw_chk = str(st.session_state.get(f"nv_onboard_desk_pw_confirm_{_seed_nonce}", "") or "").strip()
         _admin_pw_val = str(st.session_state.get(f"nv_onboard_admin_pw_{_seed_nonce}", "") or "").strip()
