@@ -7677,7 +7677,7 @@ def _render_home() -> None:
                     <div style="background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1px solid #10b981; border-left: 5px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
                         <h3 style="color: #f8fafc; margin: 0 0 12px 0;">Organisational Profile Provisioned - 14-Day Free Trial Initiated</h3>
                         <p style="color: #f8fafc; margin: 0; line-height: 1.7;">
-                            Your organisational credentials have been profiled for a <strong>14-day free trial</strong>, subject to final system activation. Please copy and securely retain your dedicated <strong>Organisational URL</strong> below, and take note of the following operational activation rules:
+                            Your organisational credentials have been recorded. You may proceed to conclude the subscription process now or continue later to initiate the 14-day trial. Retain your dedicated <strong>Organisational URL</strong> below and review these operational activation rules:
                         </p>
                     </div>
                     """
@@ -7848,24 +7848,27 @@ def _render_home() -> None:
         if _pending_country_code in _country_codes:
             _default_cc = _pending_country_code
             st.session_state["nv_onboarding_country_select"] = _pending_country_code
-        _col_spacer, _col_country = st.columns([2.1, 2.65])
-        with _col_country:
-            with st.container(border=True):
-                st.markdown("**COUNTRY REFERENCE** *(A-Z Selector)*")
-                _selected_cc = st.selectbox(
-                    "COUNTRY REFERENCE",
-                    options=_country_codes,
-                    index=_country_codes.index(_default_cc),
-                    format_func=lambda code: f"{getattr(get_country_profile(code, fallback='NG'), 'name', code)} ({code} | {getattr(get_country_profile(code, fallback='NG'), 'currency_code', 'NGN')})",
-                    key="nv_onboarding_country_select",
-                    label_visibility="collapsed",
-                    help="Select jurisdiction to automatically generate currency, default language, statutory IDs, and procurement stage profile.",
-                )
-                _preview_prof = get_country_profile(_selected_cc, fallback="NG")
-                _preview_lang = getattr(_preview_prof, "default_language", None) or st.session_state.get("active_language_code", "en-NG")
-                _preview_regime = getattr(_preview_prof, "procurement_regime", None) or st.session_state.get("active_procurement_regime", "Standard Sovereign Intake")
-                _preview_ids = ", ".join(getattr(_preview_prof, "statutory_ids", None) or getattr(_preview_prof, "id_types", None) or ["CAC / TIN / Statutory ID"])
-                st.caption(f"Currency: {getattr(_preview_prof, 'currency_code', 'NGN')} | Lang: {_preview_lang} | IDs: {_preview_ids} | Stage: {_preview_regime}")
+        if not st.session_state.get("onboarding_review_mode", False):
+            _col_spacer, _col_country = st.columns([2.1, 2.65])
+            with _col_country:
+                with st.container(border=True):
+                    st.markdown("**COUNTRY REFERENCE** *(A-Z Selector)*")
+                    _selected_cc = st.selectbox(
+                        "COUNTRY REFERENCE",
+                        options=_country_codes,
+                        index=_country_codes.index(_default_cc),
+                        format_func=lambda code: f"{getattr(get_country_profile(code, fallback='NG'), 'name', code)} ({code} | {getattr(get_country_profile(code, fallback='NG'), 'currency_code', 'NGN')})",
+                        key="nv_onboarding_country_select",
+                        label_visibility="collapsed",
+                        help="Select jurisdiction to automatically generate currency, default language, statutory IDs, and procurement stage profile.",
+                    )
+                    _preview_prof = get_country_profile(_selected_cc, fallback="NG")
+                    _preview_lang = getattr(_preview_prof, "default_language", None) or st.session_state.get("active_language_code", "en-NG")
+                    _preview_regime = getattr(_preview_prof, "procurement_regime", None) or st.session_state.get("active_procurement_regime", "Standard Sovereign Intake")
+                    _preview_ids = ", ".join(getattr(_preview_prof, "statutory_ids", None) or getattr(_preview_prof, "id_types", None) or ["CAC / TIN / Statutory ID"])
+                    st.caption(f"Currency: {getattr(_preview_prof, 'currency_code', 'NGN')} | Lang: {_preview_lang} | IDs: {_preview_ids} | Stage: {_preview_regime}")
+        else:
+            _selected_cc = st.session_state.get("nv_onboarding_country_select") or _default_cc
         _prev_cc = st.session_state.get("active_country_code")
         _country_profile = get_country_profile(_selected_cc, fallback="NG")
         st.session_state["active_country_code"] = _country_profile.code
@@ -8150,7 +8153,7 @@ display: none !important;
 
     _nv_box_specs = [
         ("purpose", "nv_box_purpose", _sc_raw("about_org_button_label", "THE CORE PURPOSE OF THIS PORTAL"), "#1d4ed8", "#38bdf8"),
-        ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "POTENTIAL INSTITUTIONAL BENEFIFS"), "#047857", "#34d399"),
+        ("benefits", "nv_box_benefits", _sc_raw("benefits_button_label", "POTENTIAL INSTITUTIONAL BENEFITS OF DEPLOYING THIS PORTAL"), "#047857", "#34d399"),
         ("guide", "nv_box_guide", _sc_raw("onboarding_guide_button_label", "GUIDE TO ONBOARDING YOUR INSTITUTIONS"), "#b45309", "#fbbf24"),
         ("security", "nv_box_security", _sc_raw("security_tab_button_label", "CYBER SECURITY GUAGE"), "#991b1b", "#f87171"),
     ]

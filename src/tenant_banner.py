@@ -78,10 +78,10 @@ def render_tenant_banner(
                 <div style="font-size:1.25rem;font-weight:800;letter-spacing:0.01em;color:#FFFFFF;margin-bottom:0.85rem;">Institutional Onboarding Confirmation</div>
                 <p style="font-size:1rem;font-weight:500;line-height:1.75;color:#FFFFFF;margin:0 0 1rem 0;">Your organisational credentials for <strong style="color:#FFFFFF;">{safe_org}</strong> have been verified and onboarded. Complete this final step to activate your dedicated workspace.</p>
                 <div style="font-size:0.96rem;line-height:1.7;color:#FFFFFF;padding:0.75rem 1rem;background:rgba(15,23,42,0.65);border-radius:10px;border:1px solid rgba(125,211,252,0.25);margin-bottom:1.25rem;">&bull; <strong>Registered Admin Login:</strong> <code style="color:#FFFFFF;">{safe_email}</code></div>
-                <div style="font-size:1.05rem;font-weight:700;color:#FFFFFF;margin-bottom:0.85rem;">How would you like to proceed with your subscription?</div>
+                <div style="font-size:1.05rem;font-weight:700;color:#FFFFFF;margin-bottom:0.85rem;">Proceed to conclude the subscription process now, or continue later to initiate the 14-day trial:</div>
                 <div style="display:grid;gap:1rem;padding-top:0.85rem;border-top:1px solid rgba(148,163,184,0.3);font-size:0.95rem;line-height:1.75;color:#FFFFFF;">
-                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Select "Later" (14-Day Free Demo Workspace):</strong> Your Organisation ID (Tenant Slug) and portal links will be generated immediately, allowing you to log in and explore the platform at no upfront cost. This launches a 14-day trial workspace with automated expiry reminders. Once the trial period ends without renewal, workspace access will be temporarily paused until subscription payment is completed.</div>
-                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Select "Yes, Proceed" (Full Subscription Activation):</strong> Bypass the trial and proceed directly to subscription checkout and activation. If your payment or subscription confirmation is still pending, you will be routed to complete checkout before full workspace access is unlocked.</div>
+                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Continue Later — Initiate 14-Day Trial:</strong> Your Organisation ID (Tenant Slug) and portal links will be generated immediately, allowing you to log in and explore the platform at no upfront cost. This launches a 14-day trial workspace with automated expiry reminders. Once the trial period ends without renewal, workspace access will be temporarily paused until subscription payment is completed.</div>
+                    <div style="padding:0.35rem 0;">&bull; <strong style="color:#FFFFFF;">Proceed Now — Conclude Subscription Process:</strong> Bypass the trial and proceed directly to subscription checkout and activation. If your payment or subscription confirmation is still pending, you will be routed to complete checkout before full workspace access is unlocked.</div>
                 </div>
             </div>""",
             unsafe_allow_html=True,
@@ -112,10 +112,10 @@ def render_tenant_banner(
         remaining = _format_remaining(tenant.get("demo_expires_at"))
         st.markdown(
             f"""
-            <div style="background:linear-gradient(135deg,#1E1B11 0%,#2E2614 100%);
-                        border:1.5px solid #F59E0B;border-radius:14px;padding:1.45rem 1.6rem;
-                        margin:0.75rem 0 1.25rem 0;color:#FEF3C7;
-                        box-shadow:0 12px 32px rgba(24,18,5,0.35);">
+            <div style="background:linear-gradient(135deg,#13222A 0%,#1B2E38 100%);
+                        border:1px solid rgba(94,234,212,0.35);border-radius:14px;padding:1.35rem 1.55rem;
+                        margin:0.75rem 0 1.15rem 0;color:#E2E8F0;
+                        box-shadow:0 6px 20px rgba(15,23,42,0.18);">
                 <div style="font-size:0.75rem;letter-spacing:0.14em;font-weight:800;color:#FBBF24;text-transform:uppercase;margin-bottom:0.45rem;">
                     WORKSPACE ACTIVATION DEFERRED &bull; {html.escape(org_name.upper())}
                 </div>
@@ -133,7 +133,7 @@ def render_tenant_banner(
             unsafe_allow_html=True,
         )
         if st.button(
-            "PROCEED WITH SUBSCRIPTION DETAILS NOW",
+            "PLEASE READ THIS GUIDELINES VERY CAREFULL",
             type="primary",
             key=f"btn_resume_sub_{tenant_id}",
         ):
