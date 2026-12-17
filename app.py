@@ -1,4 +1,4 @@
-﻿def _get_help_text(field_key: str) -> str:
+def _get_help_text(field_key: str) -> str:
     from onboarding_guides import get_help_text
 
     return get_help_text(field_key)
@@ -9024,10 +9024,10 @@ display: none !important;
             email = corp_email.strip()
             phone = corp_phone.strip()
             address = corp_address.strip()
-        _desk_pw_val = str(desk_gate_pw_input or "").strip()
-        _desk_pw_chk = str(desk_gate_pw_confirm or "").strip()
-        _admin_pw_val = str(admin_gate_pw_input or "").strip()
-        _admin_pw_chk = str(admin_gate_pw_confirm or "").strip()
+        _desk_pw_val = str(st.session_state.get(f"nv_onboard_desk_pw_{_seed_nonce}", "") or "").strip()
+        _desk_pw_chk = str(st.session_state.get(f"nv_onboard_desk_pw_confirm_{_seed_nonce}", "") or "").strip()
+        _admin_pw_val = str(st.session_state.get(f"nv_onboard_admin_pw_{_seed_nonce}", "") or "").strip()
+        _admin_pw_chk = str(st.session_state.get(f"nv_onboard_admin_pw_confirm_{_seed_nonce}", "") or "").strip()
         if not org or not email or not phone or not address:
             st.error(
                 "⚠️ Please fill in all required organizational entity fields "
