@@ -132,8 +132,37 @@ def render_tenant_banner(
             """,
             unsafe_allow_html=True,
         )
+        st.markdown(
+            """
+            <style>
+            @keyframes nvGuidelinePulse {
+                0%, 100% {
+                    transform: scale(1);
+                    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.72), 0 6px 18px rgba(15, 23, 42, 0.28);
+                    filter: brightness(1);
+                }
+                50% {
+                    transform: scale(1.018);
+                    box-shadow: 0 0 0 10px rgba(251, 191, 36, 0), 0 0 24px rgba(52, 211, 153, 0.55);
+                    filter: brightness(1.08);
+                }
+            }
+            div[data-testid="stElementContainer"]:has(button[kind="primary"]) button[kind="primary"],
+            .stButton > button[kind="primary"] {
+                animation: nvGuidelinePulse 2.1s ease-in-out infinite;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                div[data-testid="stElementContainer"]:has(button[kind="primary"]) button[kind="primary"],
+                .stButton > button[kind="primary"] {
+                    animation: none;
+                }
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
         if st.button(
-            "PLEASE READ THIS GUIDELINES VERY CAREFULL",
+            "PLEASE READ THIS GUIDELINES VERY CAREFULLY BEFORE PREOCEEDING",
             type="primary",
             key=f"btn_resume_sub_{tenant_id}",
         ):
