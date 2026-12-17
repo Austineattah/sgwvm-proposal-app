@@ -1,4 +1,4 @@
-def _get_help_text(field_key: str) -> str:
+﻿def _get_help_text(field_key: str) -> str:
     from onboarding_guides import get_help_text
 
     return get_help_text(field_key)
@@ -8941,6 +8941,26 @@ display: none !important;
                         "- **Unchecked:** Submits your onboarding details straight through for approval and activation."
                     )
             st.markdown('</div>', unsafe_allow_html=True)
+            desk_gate_pw_input = st.text_input(
+                "Registry / Front-Desk Gate Password (min. 10 chars; optional to use default)",
+                type="password",
+                key=f"nv_onboard_desk_pw_{_seed_nonce}",
+            )
+            desk_gate_pw_confirm = st.text_input(
+                "Confirm Registry / Front-Desk Gate Password",
+                type="password",
+                key=f"nv_onboard_desk_pw_confirm_{_seed_nonce}",
+            )
+            admin_gate_pw_input = st.text_input(
+                "Internal Executive Admin Gate Password (min. 10 chars; optional to use default)",
+                type="password",
+                key=f"nv_onboard_admin_pw_{_seed_nonce}",
+            )
+            admin_gate_pw_confirm = st.text_input(
+                "Confirm Internal Executive Admin Gate Password",
+                type="password",
+                key=f"nv_onboard_admin_pw_confirm_{_seed_nonce}",
+            )
             legal_consent_accepted = st.checkbox(
                 "I have read and agree to the NexusVault Terms of Service and NDPA Privacy Notice (v1.0-2026), and consent to sovereign processing of my submission records.",
                 value=bool(st.session_state.get("onboarding_legal_consent_verified", False)),
@@ -9004,11 +9024,23 @@ display: none !important;
             email = corp_email.strip()
             phone = corp_phone.strip()
             address = corp_address.strip()
+        _desk_pw_val = str(desk_gate_pw_input or "").strip()
+        _desk_pw_chk = str(desk_gate_pw_confirm or "").strip()
+        _admin_pw_val = str(admin_gate_pw_input or "").strip()
+        _admin_pw_chk = str(admin_gate_pw_confirm or "").strip()
         if not org or not email or not phone or not address:
             st.error(
                 "⚠️ Please fill in all required organizational entity fields "
                 "marked with an asterisk (*)."
             )
+        elif (_desk_pw_val or _desk_pw_chk) and _desk_pw_val != _desk_pw_chk:
+            st.error("Registry / Front-Desk Gate Password and confirmation do not match.")
+        elif _desk_pw_val and len(_desk_pw_val) < 10:
+            st.error("Registry / Front-Desk Gate Password must be at least 10 characters.")
+        elif (_admin_pw_val or _admin_pw_chk) and _admin_pw_val != _admin_pw_chk:
+            st.error("Internal Executive Admin Gate Password and confirmation do not match.")
+        elif _admin_pw_val and len(_admin_pw_val) < 10:
+            st.error("Internal Executive Admin Gate Password must be at least 10 characters.")
         elif not legal_consent_accepted:
             st.error("Please check the NDPA Privacy Notice and Terms of Service consent box before submitting.")
         elif submitted and preview_before_submit and not confirm_final_onboard:
@@ -9094,6 +9126,8 @@ display: none !important;
                         "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
                         "confirm_similar_name": _confirm_similar_name,
                         "allow_resume_existing_org": _allow_resume_existing_org,
+                        "desk_gate_password": _desk_pw_val or None,
+                        "admin_gate_password": _admin_pw_val or None,
                     }
                 )
                 lifecycle_database = NexusDatabaseAdapter()

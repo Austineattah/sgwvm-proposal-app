@@ -1,4 +1,4 @@
-import hashlib
+﻿import hashlib
 import hmac
 import json
 import logging
@@ -5805,7 +5805,13 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                 "tenant_onboarded_active",
                 "Institutional node onboarded with immediate automatic portal access.",
             )
-            _provision_default_role_gates(connection, tenant_slug, created_at)
+            _provision_default_role_gates(
+                connection,
+                tenant_slug,
+                created_at,
+                desk_gate_password=onboarding_data.get("desk_gate_password"),
+                admin_gate_password=onboarding_data.get("admin_gate_password"),
+            )
             row = connection.execute(
                 """
                 SELECT tenant_slug, full_corporation_name, institution_category,
@@ -5837,15 +5843,25 @@ def _provision_default_role_gates(
     connection: Any,
     tenant_slug: str,
     timestamp: str,
+    desk_gate_password: str | None = None,
+    admin_gate_password: str | None = None,
 ) -> dict[str, str]:
     _ensure_tenant_role_gates_table(connection)
     desk_slug = f"{tenant_slug}-desk"
     admin_slug = f"{tenant_slug}-admin"
+    custom_map = {
+        "desk_operator": desk_gate_password,
+        "admin": admin_gate_password,
+    }
     defaults = (
         ("desk_operator", desk_slug, _DEFAULT_DESK_GATE_PASSWORD),
         ("admin", admin_slug, _DEFAULT_ADMIN_GATE_PASSWORD),
     )
     for role_key, role_slug, default_secret in defaults:
+        raw_custom = custom_map.get(role_key)
+        custom_pw = raw_custom.strip() if isinstance(raw_custom, str) else ""
+        if custom_pw and len(custom_pw) < 10:
+            raise ValueError(f"Custom password for {role_slug} must be at least 10 characters.")
         existing = connection.execute(
             """
             SELECT role_slug, developer_access_revoked
@@ -5854,7 +5870,44 @@ def _provision_default_role_gates(
             """,
             (tenant_slug, role_key),
         ).fetchone()
-        if existing is None:
+        if custom_pw:
+            secret_hash = _hash_role_gate_password(custom_pw)
+            if existing is None:
+                connection.execute(
+                    """
+                    INSERT INTO tenant_role_gates (
+                        tenant_slug, role_key, role_slug, password_hash,
+                        developer_access_revoked, rotated_at, rotated_by, updated_at
+                    ) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+                    """,
+                    (
+                        tenant_slug,
+                        role_key,
+                        role_slug,
+                        secret_hash,
+                        timestamp,
+                        "tenant_onboarding",
+                        timestamp,
+                    ),
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE tenant_role_gates
+                    SET role_slug = ?, password_hash = ?, rotated_at = ?, rotated_by = ?, updated_at = ?
+                    WHERE tenant_slug = ? AND role_key = ?
+                    """,
+                    (
+                        role_slug,
+                        secret_hash,
+                        timestamp,
+                        "tenant_onboarding",
+                        timestamp,
+                        tenant_slug,
+                        role_key,
+                    ),
+                )
+        elif existing is None:
             connection.execute(
                 """
                 INSERT INTO tenant_role_gates (
