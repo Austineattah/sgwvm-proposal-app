@@ -7742,3 +7742,89 @@ def assert_tenant_active(tenant_slug: str | None) -> None:
     normalized_slug = str(tenant_slug or "").strip().lower()
     if not is_tenant_active(normalized_slug):
         raise PermissionError(f"Tenant '{normalized_slug}' is inactive or has been deactivated.")
+
+
+# --- NDPA Write-Only Role Gate Reset Helpers (Append-Only) ---
+def nexusvault_hash_role_gate_password(password: str, iterations: int = 600_000) -> str:
+    import hashlib as _hashlib
+    import os as _os
+    if len(password) < 10:
+        raise ValueError("Role Gate Password must be at least 10 characters.")
+    salt = _os.urandom(16).hex()
+    dk = _hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), iterations)
+    return f"pbkdf2_sha256${iterations}${salt}${dk.hex()}"
+
+
+def nexusvault_reset_role_gate_write_only(
+    *,
+    tenant_slug: str,
+    role_gate: str,
+    new_password: str,
+    actor: str,
+    reason: str,
+    force_rotation: bool = True,
+) -> dict:
+    import hashlib as _hashlib
+    from datetime import datetime as _dt, timezone as _tz
+    cleaned_reason = reason.strip()
+    if len(cleaned_reason) < 12:
+        raise ValueError("Provide an audit reason (at least 12 characters).")
+    password_hash = nexusvault_hash_role_gate_password(new_password)
+    now_iso = _dt.now(_tz.utc).isoformat()
+    hash_fingerprint = _hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:12]
+    with get_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tenant_role_gates (
+                tenant_slug TEXT NOT NULL,
+                role_gate TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                must_rotate INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (tenant_slug, role_gate)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS security_audit_trail (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                tenant_slug TEXT NOT NULL,
+                role_gate TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                hash_fingerprint TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO tenant_role_gates (
+                tenant_slug, role_gate, password_hash, must_rotate, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(tenant_slug, role_gate) DO UPDATE SET
+                password_hash = excluded.password_hash,
+                must_rotate = excluded.must_rotate,
+                updated_at = excluded.updated_at
+            """,
+            (tenant_slug, role_gate, password_hash, 1 if force_rotation else 0, now_iso),
+        )
+        conn.execute(
+            """
+            INSERT INTO security_audit_trail (
+                event_type, actor, tenant_slug, role_gate, reason, hash_fingerprint, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            ("ROLE_GATE_RESET_BY_DEV", actor, tenant_slug, role_gate, cleaned_reason, hash_fingerprint, now_iso),
+        )
+    return {
+        "tenant_slug": tenant_slug,
+        "role_gate": role_gate,
+        "updated_at": now_iso,
+        "hash_fingerprint": hash_fingerprint,
+        "must_rotate": force_rotation,
+    }

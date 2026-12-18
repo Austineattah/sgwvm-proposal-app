@@ -9594,6 +9594,21 @@ def _render_platform_developer_console() -> None:
     if callable(_envelope_panel):
         _envelope_panel()
 
+    if section in {"Tenant Activation", "Tenant Deactivation"} and tenants:
+        try:
+            from role_gate_reset import render_write_only_role_gate_reset
+            _slugs = [t.get("tenant_slug") or t.get("slug") for t in tenants if isinstance(t, dict)]
+            _slugs = [s for s in _slugs if s]
+            if _slugs:
+                with st.expander("Break-Glass Role Gate Reset (NDPA Write-Only)", expanded=False):
+                    _target_slug = st.selectbox("Tenant for Role Gate Reset", _slugs, key="rg_tenant_select")
+                    render_write_only_role_gate_reset(
+                        tenant_slug=_target_slug,
+                        actor="platform_dev",
+                        reset_fn=db.nexusvault_reset_role_gate_write_only,
+                    )
+        except Exception:
+            logging.exception("Role gate reset panel failed to render.")
     if section == "Platform Broadcasts" and "developer_broadcast_message" not in st.session_state:
         st.session_state["developer_broadcast_message"] = (
             current_broadcast["message"] if current_broadcast else ""
