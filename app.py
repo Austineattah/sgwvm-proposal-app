@@ -7107,7 +7107,8 @@ def render_quick_theme_picker(
     preset = next((p for p in QUICK_THEME_PRESETS if p[0] == active), QUICK_THEME_PRESETS[0])
     _, _, bg, accent = preset
     st.markdown(
-        f"<style>.stApp{{background:{bg}!important;}}"
+        f"<style>:root{{--nv-picker-bg:{bg};}}"
+        f".stApp,[data-testid=\"stAppViewContainer\"],[data-testid=\"stHeader\"],.main .block-container{{background:{bg}!important;background-image:none!important;}}"
         f".nv-theme-chip{{border-color:{accent}!important;}}</style>",
         unsafe_allow_html=True,
     )
@@ -7825,7 +7826,7 @@ def _render_home() -> None:
             @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
 
             .stApp {
-                background: radial-gradient(circle at 50% 0%, #0d1b2a 0%, #070d19 70%) !important;
+                background: var(--nv-picker-bg, radial-gradient(circle at 50% 0%, #0d1b2a 0%, #070d19 70%)) !important;
                 color: #f8fafc !important;
                 font-family: 'Plus Jakarta Sans', sans-serif !important;
             }
