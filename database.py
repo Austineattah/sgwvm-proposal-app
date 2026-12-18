@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 import hmac
 import json
 import logging
@@ -1762,6 +1762,9 @@ def _ensure_tenant_role_gates_table(connection: Any) -> None:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_tenant_role_gates_slug ON tenant_role_gates(role_slug)"
     )
+    cols = {str(r[1]) for r in connection.execute("PRAGMA table_info(tenant_role_gates)").fetchall()}
+    if "must_rotate" not in cols:
+        connection.execute("ALTER TABLE tenant_role_gates ADD COLUMN must_rotate INTEGER NOT NULL DEFAULT 0")
 def _ensure_dev_console_auth_tables(connection: Any) -> None:
     for ddl in (
         """CREATE TABLE IF NOT EXISTS dev_console_auth (dev_id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, secret_hash TEXT NOT NULL, totp_secret_encrypted TEXT NOT NULL, totp_enabled INTEGER NOT NULL DEFAULT 0, last_totp_timestep INTEGER, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT, updated_at TEXT NOT NULL)""",
@@ -5960,7 +5963,7 @@ def resolve_role_gate_by_slug(role_slug: str) -> dict[str, Any] | None:
         row = connection.execute(
             """
             SELECT g.tenant_slug, g.role_key, g.role_slug,
-                   g.developer_access_revoked, g.rotated_at, g.rotated_by,
+                   g.developer_access_revoked, g.must_rotate, g.rotated_at, g.rotated_by,
                    t.full_corporation_name, t.status, t.is_deleted
             FROM tenant_role_gates g
             JOIN tenants t ON t.tenant_slug = g.tenant_slug
@@ -5972,6 +5975,7 @@ def resolve_role_gate_by_slug(role_slug: str) -> dict[str, Any] | None:
         return None
     record = dict(row)
     record["developer_access_revoked"] = bool(record.get("developer_access_revoked"))
+    record["must_rotate"] = int(record.get("must_rotate") or 0)
     return record
 
 
@@ -5985,7 +5989,7 @@ def verify_tenant_role_gate(role_slug: str, password: str) -> dict[str, Any] | N
         row = connection.execute(
             """
             SELECT g.tenant_slug, g.role_key, g.role_slug, g.password_hash,
-                   g.developer_access_revoked, g.rotated_at,
+                   g.developer_access_revoked, g.must_rotate, g.rotated_at,
                    t.status, t.is_deleted
             FROM tenant_role_gates g
             JOIN tenants t ON t.tenant_slug = g.tenant_slug
@@ -6004,6 +6008,7 @@ def verify_tenant_role_gate(role_slug: str, password: str) -> dict[str, Any] | N
         "role_key": str(row["role_key"]),
         "role_slug": str(row["role_slug"]),
         "developer_access_revoked": bool(row["developer_access_revoked"]),
+        "must_rotate": int(row["must_rotate"] or 0),
         "rotated_at": row["rotated_at"],
     }
 
@@ -6050,6 +6055,7 @@ def rotate_admin_role_gate_password(
             UPDATE tenant_role_gates
             SET password_hash = ?,
                 developer_access_revoked = 1,
+                must_rotate = 0,
                 rotated_at = ?,
                 rotated_by = ?,
                 updated_at = ?
@@ -7766,65 +7772,31 @@ def nexusvault_reset_role_gate_write_only(
 ) -> dict:
     import hashlib as _hashlib
     from datetime import datetime as _dt, timezone as _tz
+    normalized_slug = _required_text(tenant_slug, "tenant_slug").lower()
+    normalized_gate = str(role_gate or "").strip().lower()
+    if normalized_gate.endswith("-desk") or normalized_gate in {"desk_operator", "front_desk"}:
+        role_key = "desk_operator"
+        role_slug = normalized_gate if normalized_gate.endswith("-desk") else f"{normalized_slug}-desk"
+    elif normalized_gate.endswith("-admin") or normalized_gate == "admin":
+        role_key = "admin"
+        role_slug = normalized_gate if normalized_gate.endswith("-admin") else f"{normalized_slug}-admin"
+    else:
+        raise ValueError(f"Unsupported role gate target: {role_gate}")
     cleaned_reason = reason.strip()
     if len(cleaned_reason) < 12:
         raise ValueError("Provide an audit reason (at least 12 characters).")
     password_hash = nexusvault_hash_role_gate_password(new_password)
     now_iso = _dt.now(_tz.utc).isoformat()
     hash_fingerprint = _hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:12]
+    must_rotate_val = 1 if force_rotation else 0
+    init_db()
     with get_connection() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS tenant_role_gates (
-                tenant_slug TEXT NOT NULL,
-                role_gate TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                must_rotate INTEGER NOT NULL DEFAULT 1,
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY (tenant_slug, role_gate)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS security_audit_trail (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_type TEXT NOT NULL,
-                actor TEXT NOT NULL,
-                tenant_slug TEXT NOT NULL,
-                role_gate TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                hash_fingerprint TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO tenant_role_gates (
-                tenant_slug, role_gate, password_hash, must_rotate, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(tenant_slug, role_gate) DO UPDATE SET
-                password_hash = excluded.password_hash,
-                must_rotate = excluded.must_rotate,
-                updated_at = excluded.updated_at
-            """,
-            (tenant_slug, role_gate, password_hash, 1 if force_rotation else 0, now_iso),
-        )
-        conn.execute(
-            """
-            INSERT INTO security_audit_trail (
-                event_type, actor, tenant_slug, role_gate, reason, hash_fingerprint, created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            ("ROLE_GATE_RESET_BY_DEV", actor, tenant_slug, role_gate, cleaned_reason, hash_fingerprint, now_iso),
-        )
-    return {
-        "tenant_slug": tenant_slug,
-        "role_gate": role_gate,
-        "updated_at": now_iso,
-        "hash_fingerprint": hash_fingerprint,
-        "must_rotate": force_rotation,
-    }
+        _ensure_tenant_role_gates_table(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS security_audit_trail (id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, actor TEXT NOT NULL, tenant_slug TEXT NOT NULL, role_gate TEXT NOT NULL, reason TEXT NOT NULL, hash_fingerprint TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        existing = conn.execute("SELECT developer_access_revoked FROM tenant_role_gates WHERE tenant_slug = ? AND role_key = ?", (normalized_slug, role_key)).fetchone()
+        if existing is not None:
+            conn.execute("""UPDATE tenant_role_gates SET role_slug = ?, password_hash = ?, must_rotate = ?, rotated_at = ?, rotated_by = ?, updated_at = ? WHERE tenant_slug = ? AND role_key = ?""", (role_slug, password_hash, must_rotate_val, now_iso, actor, now_iso, normalized_slug, role_key))
+        else:
+            conn.execute("""INSERT INTO tenant_role_gates (tenant_slug, role_key, role_slug, password_hash, developer_access_revoked, must_rotate, rotated_at, rotated_by, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)""", (normalized_slug, role_key, role_slug, password_hash, must_rotate_val, now_iso, actor, now_iso))
+        conn.execute("""INSERT INTO security_audit_trail (event_type, actor, tenant_slug, role_gate, reason, hash_fingerprint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)""", ("ROLE_GATE_RESET_BY_DEV", actor, normalized_slug, role_slug, cleaned_reason, hash_fingerprint, now_iso))
+    return {"tenant_slug": normalized_slug, "role_gate": role_slug, "role_key": role_key, "updated_at": now_iso, "hash_fingerprint": hash_fingerprint, "must_rotate": bool(force_rotation)}

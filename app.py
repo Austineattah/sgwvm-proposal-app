@@ -1826,12 +1826,18 @@ def _render_terminal_role_login(
     if entered_gate_pw and not gate_verified_flag:
         verified_gate = db.verify_tenant_role_gate(expected_gate_slug, entered_gate_pw)
         if verified_gate is not None:
-            st.session_state[_tenant_key(tenant_slug, role, "gate_verified")] = True
-            st.session_state[_tenant_key(tenant_slug, role, "active_gate_slug")] = (
-                expected_gate_slug
-            )
-            gate_verified_flag = True
-            active_gate_slug = expected_gate_slug
+            if int(verified_gate.get("must_rotate") or 0) == 1:
+                st.session_state[_tenant_key(tenant_slug, role, "must_rotate_required")] = True
+                st.session_state[_tenant_key(tenant_slug, role, "active_gate_slug")] = expected_gate_slug
+                st.warning("This role gate requires credential rotation after break-glass reset before entry.")
+                gate_verified_flag = False
+            else:
+                st.session_state[_tenant_key(tenant_slug, role, "gate_verified")] = True
+                st.session_state[_tenant_key(tenant_slug, role, "active_gate_slug")] = (
+                    expected_gate_slug
+                )
+                gate_verified_flag = True
+                active_gate_slug = expected_gate_slug
         else:
             gate_meta = None
             try:
