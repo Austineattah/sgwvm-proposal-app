@@ -501,11 +501,13 @@ def revoke_or_reset_token(token: str, action: str) -> bool:
         return cursor.rowcount == 1
 
 
-DEFAULT_TENANT_UI_THEME = "dark_2026"
+DEFAULT_TENANT_UI_THEME = "solarized_dark"
 TENANT_UI_THEMES = {
+    "solarized_dark": "Solarized Dark",
     "dark_2026": "Dark 2026",
     "dark_high_contrast": "Dark High Contrast",
-    "solarized_dark": "Solarized Dark",
+    "nord_sovereign": "Nord Sovereign",
+    "obsidian_emerald": "Obsidian Emerald",
 }
 
 

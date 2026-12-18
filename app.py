@@ -6754,7 +6754,15 @@ def _render_authenticated_tenant_support(
 
 
 def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str) -> None:
-    _apply_tenant_ui_theme(tenant)
+    _scoped_slug = str(tenant_slug or tenant.get("tenant_slug") or "").strip()
+    _picked_theme = render_quick_theme_picker(
+        "tenant_admin",
+        tenant_slug=_scoped_slug or None,
+        current_theme=tenant.get("ui_theme"),
+    )
+    _tenant_themed = dict(tenant)
+    _tenant_themed["ui_theme"] = _picked_theme
+    _apply_tenant_ui_theme(_tenant_themed)
     _portal_lang = _portal_language(tenant, tenant_slug, allow_manual_override=True)
     _ui_language = _portal_ui_language(_portal_lang)
     _language_key = _tenant_key(tenant_slug, "internal", "language_override")
@@ -6985,6 +6993,22 @@ def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
             "accent": "#2aa198",
             "border": "#586e75",
         },
+        "nord_sovereign": {
+            "background": "#1b202a",
+            "surface": "#242933",
+            "text": "#eceff4",
+            "muted": "#aeb8c6",
+            "accent": "#88c0d0",
+            "border": "#4c566a",
+        },
+        "obsidian_emerald": {
+            "background": "#06110e",
+            "surface": "#0d1f1a",
+            "text": "#ecfdf5",
+            "muted": "#a7f3d0",
+            "accent": "#10b981",
+            "border": "#1f4d3e",
+        },
         "light_high_contrast": {
             "background": "#ffffff",
             "surface": "#f2f2f2",
@@ -6994,7 +7018,7 @@ def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
             "border": "#000000",
         },
     }
-    colors = palettes[theme]
+    colors = palettes.get(theme, palettes["solarized_dark"])
     st.markdown(
         f"""
         <style>
@@ -7035,6 +7059,59 @@ def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+QUICK_THEME_PRESETS = (
+    ("solarized_dark", "Solarized Dark", "#002b36", "#2aa198"),
+    ("dark_2026", "Dark 2026", "#070b14", "#22d3ee"),
+    ("dark_high_contrast", "Dark High Contrast", "#000000", "#ffd60a"),
+    ("nord_sovereign", "Nord Sovereign", "#1b202a", "#88c0d0"),
+    ("obsidian_emerald", "Obsidian Emerald", "#06110e", "#10b981"),
+)
+
+
+def render_quick_theme_picker(
+    scope: str,
+    tenant_slug: str | None = None,
+    current_theme: str | None = None,
+) -> str:
+    """One-click per-scope background theme picker (default: solarized_dark)."""
+    scope_key = f"nv_theme_{scope}_{tenant_slug}" if tenant_slug else f"nv_theme_{scope}"
+    if scope_key not in st.session_state:
+        candidate = current_theme or db.DEFAULT_TENANT_UI_THEME
+        st.session_state[scope_key] = db.normalize_tenant_ui_theme(candidate)
+
+    active = db.normalize_tenant_ui_theme(st.session_state[scope_key])
+    label_map = {k: name for k, name, _, _ in QUICK_THEME_PRESETS}
+    active_label = label_map.get(active, "Solarized Dark")
+
+    with st.popover(f"Theme: {active_label}", use_container_width=False):
+        cols = st.columns(len(QUICK_THEME_PRESETS))
+        for idx, (key, name, bg, accent) in enumerate(QUICK_THEME_PRESETS):
+            dot = "\u25cf " if key == active else ""
+            if cols[idx].button(
+                f"{dot}{name}",
+                key=f"quick_theme_{scope_key}_{key}",
+                use_container_width=True,
+            ):
+                st.session_state[scope_key] = key
+                if scope == "tenant_admin" and tenant_slug:
+                    with db.get_connection() as conn:
+                        conn.execute(
+                            "UPDATE tenants SET ui_theme = ? WHERE tenant_slug = ?",
+                            (key, tenant_slug),
+                        )
+                        conn.commit()
+                st.rerun()
+
+    preset = next((p for p in QUICK_THEME_PRESETS if p[0] == active), QUICK_THEME_PRESETS[0])
+    _, _, bg, accent = preset
+    st.markdown(
+        f"<style>.stApp{{background:{bg}!important;}}"
+        f".nv-theme-chip{{border-color:{accent}!important;}}</style>",
+        unsafe_allow_html=True,
+    )
+    return active
 
 
 def _tenant_logo_directory() -> Path:
@@ -7579,6 +7656,7 @@ def _sanitize_stale_streamlit_form_state() -> None:
 def _render_home() -> None:
     _restore_client_locale()
     inject_sovereign_workspace_css()
+    render_quick_theme_picker("onboarding")
     st.session_state["_primary_workspace"] = "Onboarding Portal"
     st.session_state["_primary_workspace_selection"] = "Onboarding Portal"
     from legal_compliance import render_legal_footer
@@ -10390,6 +10468,7 @@ if isinstance(session_expired_notice, str) and session_expired_notice:
 
 if st.query_params.get("mode") == "dev" and _raw_portal is None:
     inject_sovereign_workspace_css()
+    render_quick_theme_picker("dev_console")
     _sync_tenant_session(None, "dev")
     st.session_state.pop("dev_grant_input", None)
     st.session_state["_primary_workspace"] = "Developer Console"
