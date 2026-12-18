@@ -5621,7 +5621,7 @@ def save_tenant(tenant_data: dict[str, Any]) -> dict[str, Any]:
                 institution_category = excluded.institution_category,
                 apex_title = excluded.apex_title,
                 sub_directorates_json = excluded.sub_directorates_json,
-                logo_path = excluded.logo_path,
+                logo_path = CASE WHEN TRIM(COALESCE(excluded.logo_path, '')) != '' THEN excluded.logo_path ELSE tenants.logo_path END,
                 status = excluded.status,
                 ui_theme = excluded.ui_theme
             """,
@@ -5759,7 +5759,7 @@ def create_tenant_onboarding(onboarding_data: dict[str, Any]) -> dict[str, Any]:
                     tenant_slug, full_corporation_name, institution_category,
                     apex_title, sub_directorates_json, logo_path, status, activated_at, ui_theme
                 ) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                ON CONFLICT(tenant_slug) DO UPDATE SET full_corporation_name = excluded.full_corporation_name, institution_category = excluded.institution_category, apex_title = excluded.apex_title, sub_directorates_json = excluded.sub_directorates_json, logo_path = excluded.logo_path, status = 'ACTIVE', activated_at = excluded.activated_at, ui_theme = excluded.ui_theme
+                ON CONFLICT(tenant_slug) DO UPDATE SET full_corporation_name = excluded.full_corporation_name, institution_category = excluded.institution_category, apex_title = excluded.apex_title, sub_directorates_json = excluded.sub_directorates_json, logo_path = CASE WHEN TRIM(COALESCE(excluded.logo_path, '')) != '' THEN excluded.logo_path ELSE tenants.logo_path END, status = 'ACTIVE', activated_at = excluded.activated_at, ui_theme = excluded.ui_theme
                 """,
                 (
                     tenant_slug,
