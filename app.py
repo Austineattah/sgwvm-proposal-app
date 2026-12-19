@@ -8644,7 +8644,18 @@ display: none !important;
             },
             {"Field": "Institutional Logo", "Value": (getattr(uploaded_logo, "name", None) or ("Attached" if uploaded_logo else "None"))},
         ]
-        st.table([{k: (str(v).strip() or "-") for k, v in r.items()} for r in _summary_rows]); _b = uploaded_logo.getvalue() if hasattr(uploaded_logo, "getvalue") else (bytes(uploaded_logo) if isinstance(uploaded_logo, (bytes, bytearray)) else b""); (_b and st.markdown(f"<div style='margin:8px 0 14px;'><img src='data:image/png;base64,{(globals().get('base64') or __import__('base64')).b64encode(_b).decode('ascii')}' alt='Staged institutional logo' style='max-height:96px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);'/></div>", unsafe_allow_html=True))
+        st.table([{k: (str(v).strip() or "-") for k, v in r.items()} for r in _summary_rows])
+        _b = (
+            uploaded_logo.getvalue()
+            if hasattr(uploaded_logo, "getvalue")
+            else (bytes(uploaded_logo) if isinstance(uploaded_logo, (bytes, bytearray)) else b"")
+        )
+        if _b:
+            _b64 = (globals().get("base64") or __import__("base64")).b64encode(_b).decode("ascii")
+            st.markdown(
+                f"<div style='margin:8px 0 14px;'><img src='data:image/png;base64,{_b64}' alt='Staged institutional logo' style='max-height:96px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);'/></div>",
+                unsafe_allow_html=True,
+            )
         _rev_col_edit, _rev_col_confirm = st.columns(2)
         with _rev_col_edit:
             if st.button("Edit Organizational Credentials", key="nv_edit_onboarding_credentials_btn", use_container_width=True):
