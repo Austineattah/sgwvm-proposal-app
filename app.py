@@ -9097,6 +9097,9 @@ display: none !important;
                 type="password",
                 key=f"nv_onboard_admin_pw_confirm_{_seed_nonce}",
             )
+            _desk_live_pw = str(st.session_state.get(f"nv_onboard_desk_pw_{_seed_nonce}", "") or "")
+            _desk_live_chk = str(st.session_state.get(f"nv_onboard_desk_pw_confirm_{_seed_nonce}", "") or "")
+            if len(_desk_live_chk) >= 3 and not _desk_live_pw.startswith(_desk_live_chk): st.warning("Confirm Registry / Front-Desk Gate Password does not match.")
             legal_consent_accepted = st.checkbox(
                 "I have read and agree to the NexusVault Terms of Service and NDPA Privacy Notice (v1.0-2026), and consent to sovereign processing of my submission records.",
                 value=bool(st.session_state.get("onboarding_legal_consent_verified", False)),
