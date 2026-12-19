@@ -7129,6 +7129,20 @@ def render_quick_theme_picker(
     return active
 
 
+class _StagedLogoUpload:
+    def __init__(self, name: str, data: bytes, mime: str = "image/png"):
+        self.name = name
+        self.type = mime
+        self._data = data
+        self.size = len(data)
+    def getvalue(self) -> bytes:
+        return self._data
+    def read(self, size: int = -1) -> bytes:
+        return self._data if size < 0 else self._data[:size]
+    def seek(self, pos: int, whence: int = 0) -> int:
+        return 0
+
+
 def _tenant_logo_directory() -> Path:
     return Path(
         os.environ.get(
@@ -9015,8 +9029,17 @@ display: none !important;
                 uploaded_logo = st.file_uploader(
                     _logo_upload_label,
                     type=["png", "jpg", "jpeg"],
+                    key=f"nv_onboard_logo_{_seed_nonce}",
                     help=_get_help_text("institutional_logo"),
                 )
+                if uploaded_logo is not None:
+                    _raw_logo = uploaded_logo.getvalue()
+                    if _raw_logo:
+                        st.session_state["onboarding_draft_logo"] = _StagedLogoUpload(
+                            getattr(uploaded_logo, "name", "logo.png"),
+                            _raw_logo,
+                            getattr(uploaded_logo, "type", "image/png") or "image/png",
+                        )
                 ui_theme = st.selectbox(
                     "Tenant UI theme",
                     options=_theme_options,
@@ -9169,8 +9192,9 @@ display: none !important;
             logo_filename = ""
             logo_file_path: Path | None = None
             try:
-                if uploaded_logo is not None:
-                    logo_filename = _store_tenant_logo(tenant_slug, uploaded_logo)
+                _effective_logo = uploaded_logo or st.session_state.get("onboarding_draft_logo")
+                if _effective_logo is not None:
+                    logo_filename = _store_tenant_logo(tenant_slug, _effective_logo)
                     logo_file_path = _tenant_logo_directory() / logo_filename
                 _onboard_country_code = (
                     str(st.session_state.get("nv_onboarding_country_select")
@@ -9238,6 +9262,7 @@ display: none !important;
                     org,
                     admin_email.strip() or email,
                 )
+                st.session_state.pop("onboarding_draft_logo", None)
             except Exception as exc:
                 logging.exception("Tenant onboarding failed.")
                 if logo_file_path is not None:
@@ -9396,25 +9421,25 @@ def _build_onboarding_slug_summary(base_slug: str) -> dict[str, dict[str, str]]:
     clean_base = str(base_slug or "").strip().lower()
     return {
         "desk_operator": {
-            "label": "Internal portal",
+            "label": "Admin portal (admin)",
             "slug": clean_base,
             "url": _tenant_portal_url("internal", clean_base),
             "status": "Active (Automatic Access)",
         },
         "registry_desk": {
-            "label": "Registry desk portal",
+            "label": "Registry desk portal (admin/desk)",
             "slug": clean_base,
             "url": _tenant_portal_url("registry", clean_base),
             "status": "Active (Automatic Access)",
         },
         "unsolicited_vendors": {
-            "label": "Public unsolicited portal",
+            "label": "Unsolicited vendors portal (unsolicited)",
             "slug": clean_base,
             "url": _tenant_portal_url("vendor", clean_base, "unsolicited"),
             "status": "Active (Automatic Access)",
         },
         "internal_admin": {
-            "label": "Solicited portal (published window required)",
+            "label": "Solicited vendors portal (solicited)",
             "slug": clean_base,
             "url": _tenant_portal_url("vendor", clean_base, "solicited"),
             "status": "Active (Published Window Required)",
@@ -10059,13 +10084,13 @@ def _render_platform_developer_console() -> None:
                     "Institution": tenant.get("full_corporation_name") or tenant_slug,
                     "Tenant slug": tenant_slug,
                     "Status": status,
-                    "Internal portal": _tenant_portal_url("internal", tenant_slug),
-                    "Public unsolicited portal": _tenant_portal_url(
+                    "Admin portal (admin)": _tenant_portal_url("internal", tenant_slug),
+                    "Unsolicited vendors portal (unsolicited)": _tenant_portal_url(
                         "vendor",
                         tenant_slug,
                         "unsolicited",
                     ),
-                    "Solicited portal (published window required)": _tenant_portal_url(
+                    "Solicited vendors portal (solicited)": _tenant_portal_url(
                         "vendor",
                         tenant_slug,
                         "solicited",
