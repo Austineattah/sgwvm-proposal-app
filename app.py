@@ -7920,7 +7920,8 @@ def _render_home() -> None:
     )
 
     safe_heading = html.escape(str(st.session_state["custom_portal_heading"]))
-    _logo_path = Path("assets/nexusvault_logo.png")
+    _repo_root = Path(__file__).resolve().parent
+    _logo_path = _repo_root / "assets" / "nexusvault_logo.png"
     if not _logo_path.is_file():
         _logo_path = Path.home() / "Desktop" / "MY LOGO.JPG"
     try:
