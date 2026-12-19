@@ -260,7 +260,7 @@ def render_developer_master_console():
         st.info("ℹ️ No active tenant clients registered in database.")
     else:
         for idx, client in enumerate(clients, start=1):
-            is_active = client["is_approved"] == "True"
+            is_active = str(client.get("is_approved", "False")) == "True"
             is_locked_out = client.get("lockout_status", "False") == "True"
             _slug = client.get('client_slug') or client.get('tenant_slug') or 'unknown'; client_url = f"?client={_slug}"
             created_date = client.get("created_at", "N/A")
@@ -300,7 +300,7 @@ def render_developer_master_console():
                         "New Executive Password",
                         type="password",
                         placeholder="Set a new password",
-                        key=f"pass_{client['client_id']}",
+                        key=f"pass_{(client.get('client_id') or client.get('id') or '')}",
                     )
                     btn_reset = st.form_submit_button(
                         "🔄 Save New Password & Lift Lockout", use_container_width=True
@@ -310,8 +310,8 @@ def render_developer_master_console():
                         if not new_c_pass:
                             st.error("Enter a new executive password before saving.")
                         else:
-                            db.reset_client_password(client["client_id"], new_c_pass)
-                            db.update_client_lockout(client["client_id"], "False")
+                            db.reset_client_password((client.get("client_id") or client.get("id") or ""), new_c_pass)
+                            db.update_client_lockout((client.get("client_id") or client.get("id") or ""), "False")
                             st.success(
                                 f"✅ Password updated and lockout lifted for '{client.get('corp_name') or client.get('full_corporation_name') or client.get('client_slug') or 'Unnamed Client'}'!"
                             )
@@ -319,11 +319,11 @@ def render_developer_master_console():
 
                 st.markdown("##### 🚀 Direct Portal Navigation")
                 if st.button(
-                    f"🔗 Launch Portal for [{client['client_slug']}]",
-                    key=f"launch_{client['client_id']}",
+                    f"🔗 Launch Portal for [{(client.get('client_slug') or client.get('tenant_slug') or 'unknown')}]",
+                    key=f"launch_{(client.get('client_id') or client.get('id') or '')}",
                     use_container_width=True,
                 ):
-                    st.query_params["client"] = client["client_slug"]
+                    st.query_params["client"] = (client.get("client_slug") or client.get("tenant_slug") or "unknown")
                     st.session_state["portal_mode"] = "vendor_portal"
                     st.rerun()
 
@@ -331,31 +331,31 @@ def render_developer_master_console():
             with col_c1:
                 if not is_active:
                     if st.button(
-                        f"🟢 Activate [{idx}]", key=f"act_{client['client_id']}"
+                        f"🟢 Activate [{idx}]", key=f"act_{(client.get('client_id') or client.get('id') or '')}"
                     ):
-                        db.update_client_approval(client["client_id"], "True")
+                        db.update_client_approval((client.get("client_id") or client.get("id") or ""), "True")
                         st.success(f"✅ Client activated!")
                         st.rerun()
                 else:
                     if st.button(
-                        f"🔴 Suspend [{idx}]", key=f"susp_{client['client_id']}"
+                        f"🔴 Suspend [{idx}]", key=f"susp_{(client.get('client_id') or client.get('id') or '')}"
                     ):
-                        db.update_client_approval(client["client_id"], "False")
+                        db.update_client_approval((client.get("client_id") or client.get("id") or ""), "False")
                         st.warning(f"⚠️ Client suspended.")
                         st.rerun()
             with col_c2:
                 if is_locked_out:
                     if st.button(
-                        f"🔓 Clear Lockout [{idx}]", key=f"unlock_{client['client_id']}"
+                        f"🔓 Clear Lockout [{idx}]", key=f"unlock_{(client.get('client_id') or client.get('id') or '')}"
                     ):
-                        db.update_client_lockout(client["client_id"], "False")
+                        db.update_client_lockout((client.get("client_id") or client.get("id") or ""), "False")
                         st.success(f"✅ Lockout cleared.")
                         st.rerun()
             with col_c3:
                 if st.button(
-                    f"🗑️ Archive [{idx}]", key=f"del_client_{client['client_id']}"
+                    f"🗑️ Archive [{idx}]", key=f"del_client_{(client.get('client_id') or client.get('id') or '')}"
                 ):
-                    db.purge_client(client["client_id"])
+                    db.purge_client((client.get("client_id") or client.get("id") or ""))
                     st.toast(f"🗑️ Moved to Purge Archive.", icon="🧹")
                     st.rerun()
 
