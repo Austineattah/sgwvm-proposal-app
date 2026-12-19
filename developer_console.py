@@ -262,7 +262,7 @@ def render_developer_master_console():
         for idx, client in enumerate(clients, start=1):
             is_active = client["is_approved"] == "True"
             is_locked_out = client.get("lockout_status", "False") == "True"
-            client_url = f"?client={client['client_slug']}"
+            _slug = client.get('client_slug') or client.get('tenant_slug') or 'unknown'; client_url = f"?client={_slug}"
             created_date = client.get("created_at", "N/A")
 
             status_badge = "CLIENT ACTIVE" if is_active else "PENDING ACTIVATION"
@@ -280,10 +280,10 @@ def render_developer_master_console():
                             {status_badge}
                         </span>
                     </div>
-                    <p style="color: #94a3b8; font-size: 13px; margin: 6px 0;"><b>Slug Reference:</b> <code>{client['client_slug']}</code> | <b>Tier:</b> {client['sub_package']}</p>
-                    <p style="color: #38bdf8; font-size: 12px; margin: 4px 0;">🌐 <b>Client Tenant Link:</b> <a href="https://nexusvault-proposal-enterprise-connect.streamlit.app/?tenant={client['client_slug']}" target="_blank">https://nexusvault-proposal-enterprise-connect.streamlit.app/?tenant={client['client_slug']}</a></p>
-                    <p style="color: #38bdf8; font-size: 12px; margin: 4px 0;">📄 <b>Vendor Portal Link:</b> <a href="https://nexusvault-proposal-enterprise-connect.streamlit.app/?portal=vendor&tenant={client['client_slug']}" target="_blank">https://nexusvault-proposal-enterprise-connect.streamlit.app/?portal=vendor&tenant={client['client_slug']}</a></p>
-                    <p style="color: #cbd5e1; font-size: 13px; margin: 2px 0;"><b>Admin Email:</b> {client['admin_email']}</p>
+                    <p style="color: #94a3b8; font-size: 13px; margin: 6px 0;"><b>Slug Reference:</b> <code>{_slug}</code> | <b>Tier:</b> {(client.get('sub_package') or client.get('package') or client.get('tier') or 'Unassigned')}</p>
+                    <p style="color: #38bdf8; font-size: 12px; margin: 4px 0;">🌐 <b>Client Tenant Link:</b> <a href="https://nexusvault-proposal-enterprise-connect.streamlit.app/?tenant={_slug}" target="_blank">https://nexusvault-proposal-enterprise-connect.streamlit.app/?tenant={_slug}</a></p>
+                    <p style="color: #38bdf8; font-size: 12px; margin: 4px 0;">📄 <b>Vendor Portal Link:</b> <a href="https://nexusvault-proposal-enterprise-connect.streamlit.app/?portal=vendor&tenant={_slug}" target="_blank">https://nexusvault-proposal-enterprise-connect.streamlit.app/?portal=vendor&tenant={_slug}</a></p>
+                    <p style="color: #cbd5e1; font-size: 13px; margin: 2px 0;"><b>Admin Email:</b> {(client.get('admin_email') or client.get('email') or 'N/A')}</p>
                 </div>
             """,
                 unsafe_allow_html=True,
@@ -294,7 +294,7 @@ def render_developer_master_console():
                 f"⚙️ [{idx}] Manage Portal, Security & Credentials: {client.get('corp_name') or client.get('full_corporation_name') or client.get('client_slug') or 'Unnamed Client'}",
                 expanded=False,
             ):
-                with st.form(f"reset_client_form_{client['client_id']}"):
+                with st.form(f"reset_client_form_{(client.get('client_id') or _slug)}"):
                     st.markdown("##### 🔐 Password Reassignment & Lockout Controls")
                     new_c_pass = st.text_input(
                         "New Executive Password",
