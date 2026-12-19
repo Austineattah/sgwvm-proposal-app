@@ -10122,7 +10122,7 @@ def _render_platform_developer_console() -> None:
                         "Solicited portal (published window required)",
                     ):
                         st.write(label)
-                        st.code(row[label], language="text")
+                        _row_val = row.get(label, "") if hasattr(row, "get") else (row[label] if (hasattr(row, "keys") and label in row.keys()) else ""); st.code("" if _row_val is None else str(_row_val), language="text")
         else:
             st.info("No tenant URLs are available to copy.")
 
