@@ -7804,9 +7804,9 @@ def _render_home() -> None:
                     r"""
                     <div style="background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border: 1px solid #10b981; border-left: 5px solid #34d399; border-radius: 12px; padding: 24px; color: #f8fafc; margin-top: 16px; margin-bottom: 16px;">
                         <ol style="color: #f8fafc; margin: 0; padding-left: 20px; line-height: 1.7;">
-                            <li><strong>Unsolicited Proposals &amp; Vendors Portal:</strong> Your public portal for receiving, indexing, and standardizing unsolicited proposals and vendor pre-qualifications becomes active immediately upon <strong>Developer Activation</strong>.</li>
-                            <li><strong>Solicited Tenders Portal:</strong> Your formal competitive tender submission gateway becomes active once you input specific tender parameters and activate them within your <strong>Internal Administrative Workspace</strong>.</li>
-                            <li><strong>Desk Officer &amp; Registry Workspace:</strong> Your statutory evaluation, vetting, and registry command center-governing both solicited bids and unsolicited submissions-becomes active upon <strong>Full Developer Activation</strong>.</li>
+                            <li><strong>Unsolicited Proposals &amp; Vendors Portal:</strong> Your public portal for receiving, indexing, and standardizing unsolicited proposals and vendor pre-qualifications goes live immediately upon onboarding—automatically starting a <strong>14-day access trial</strong> when you choose <strong>Subscribe Later</strong>, or running continuously under an active subscription.</li>
+                            <li><strong>Solicited Tenders Portal:</strong> Your formal competitive tender submission gateway is provisioned at onboarding (covered by the <strong>14-day access trial</strong> on <strong>Subscribe Later</strong>) and becomes active once you input specific tender parameters and activate them within your <strong>Internal Administrative Workspace</strong>.</li>
+                            <li><strong>Desk Officer &amp; Registry Workspace:</strong> Your intake, indexing, and vetting workspace for solicited tenders and unsolicited submissions becomes active immediately upon onboarding—automatically starting the <strong>14-day access trial</strong> when you click <strong>Subscribe Later</strong>, while formal committee and executive evaluation remain separated by role gates.</li>
                         </ol>
                     </div>
                     """
