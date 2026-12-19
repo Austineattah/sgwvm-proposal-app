@@ -6565,6 +6565,17 @@ def _render_executive_command_center(
             organization_name=_tenant_org_name,
             actor=actor,
         )
+    with st.expander("Workspace Settings & Branding", expanded=False):
+        import tenant_settings
+        tenant_settings.render_tenant_workspace_settings(
+            tenant_slug=tenant_slug,
+            actor=actor,
+            is_executive_authenticated=_tenant_access_is_authenticated("executive", tenant_slug),
+            tenant_meta=dict(tenant) if tenant is not None else {},
+            available_themes=tuple(db.TENANT_UI_THEMES.values()) if isinstance(getattr(db, "TENANT_UI_THEMES", None), dict) else tuple(getattr(db, "TENANT_UI_THEMES", ())),
+            store_logo_fn=_store_tenant_logo,
+            rotate_gate_password_fn=None,
+        )
 
 
 def _create_primary_tenant_support_ticket(
