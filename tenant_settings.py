@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+from contextlib import closing
 import html
 import json
 import os
@@ -69,7 +70,7 @@ def _default_db_path() -> Path:
 
 def ensure_tenant_settings_schema(db_path: Optional[Path] = None) -> None:
     target = Path(db_path) if db_path else _default_db_path()
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tenant_self_service_settings (
@@ -99,7 +100,7 @@ def ensure_tenant_settings_schema(db_path: Optional[Path] = None) -> None:
 def load_tenant_settings(tenant_slug: str, db_path: Optional[Path] = None) -> Dict[str, Any]:
     ensure_tenant_settings_schema(db_path)
     target = Path(db_path) if db_path else _default_db_path()
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT settings_json, logo_filename, updated_by, updated_at "
@@ -152,7 +153,7 @@ def save_tenant_settings(
         changed_keys.append("logo_filename")
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         conn.execute(
             """
             INSERT INTO tenant_self_service_settings
@@ -186,7 +187,7 @@ def fetch_settings_audit_log(
 ) -> list[Dict[str, Any]]:
     ensure_tenant_settings_schema(db_path)
     target = Path(db_path) if db_path else _default_db_path()
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT actor, section, changed_keys_json, created_at "
