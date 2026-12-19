@@ -9097,6 +9097,9 @@ display: none !important;
                 type="password",
                 key=f"nv_onboard_admin_pw_confirm_{_seed_nonce}",
             )
+            _admin_live_pw = str(st.session_state.get(f"nv_onboard_admin_pw_{_seed_nonce}", "") or "")
+            _admin_live_chk = str(st.session_state.get(f"nv_onboard_admin_pw_confirm_{_seed_nonce}", "") or "")
+            if len(_admin_live_chk) >= 3 and not _admin_live_pw.startswith(_admin_live_chk): st.warning("Confirm Internal Executive Admin Gate Password does not match.")
             _desk_live_pw = str(st.session_state.get(f"nv_onboard_desk_pw_{_seed_nonce}", "") or "")
             _desk_live_chk = str(st.session_state.get(f"nv_onboard_desk_pw_confirm_{_seed_nonce}", "") or "")
             if len(_desk_live_chk) >= 3 and not _desk_live_pw.startswith(_desk_live_chk): st.warning("Confirm Registry / Front-Desk Gate Password does not match.")
