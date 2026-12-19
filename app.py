@@ -1303,7 +1303,6 @@ def _handle_tenant_access_login(tenant_slug: str, tier: str) -> None:
             st.session_state.pop(scope_key, None)
             st.session_state[error_key] = "This access tier is not configured."
             return
-            return
         authenticated = bool(supplied_password) and hmac.compare_digest(
             supplied_password,
             expected_password,
@@ -6826,112 +6825,115 @@ def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str, surface
         _portal_lang,
     )
 
-    staff_tab, executive_tab, committee_tab, support_tab = st.tabs(
-        [
-            _portal_label("internal_staff", _portal_lang),
-            _portal_label("executive_management", _portal_lang),
-            _portal_label("committee_workspace", _portal_lang),
-            _portal_label("support_feedback_gateway", _portal_lang),
-        ]
-    )
+    _show_staff_tab = str(surface_mode or "internal").strip().lower() not in {"executive", "admin", "exec"}
+    _tab_labels = [
+        *([_portal_label("internal_staff", _portal_lang)] if _show_staff_tab else []),
+        _portal_label("executive_management", _portal_lang),
+        _portal_label("committee_workspace", _portal_lang),
+        _portal_label("support_feedback_gateway", _portal_lang),
+    ]
+    _rendered_tabs = st.tabs(_tab_labels)
+    staff_tab = _rendered_tabs[0] if _show_staff_tab else None
+    executive_tab, committee_tab, support_tab = _rendered_tabs[1:] if _show_staff_tab else _rendered_tabs
 
-    with staff_tab:
-        if _render_tenant_access_gate(tenant_slug, "staff"):
-            identity_key = _tenant_key(tenant_slug, "internal", "identity")
-            failed_key = _tenant_key(tenant_slug, "internal", "login_failed")
-            identity = st.session_state.get(identity_key)
-            if (
-                not isinstance(identity, Mapping)
-                or identity.get("tenant_slug") != tenant_slug
-                or identity.get("role") not in _ALLOWED_INTERNAL_ROLES
-            ):
-                users = _configured_staff_users()
-                if not users:
-                    st.error(
-                        "Desk operations are unavailable: no staff accounts are configured."
-                    )
-                else:
-                    st.caption("Sign in with your tenant staff account to continue.")
-                    with st.form(
-                        key=_tenant_key(tenant_slug, "internal", "login_form")
-                    ):
-                        st.text_input(
-                            "Staff username",
-                            key=_tenant_key(tenant_slug, "internal", "username"),
-                        )
-                        st.text_input(
-                            "Password",
-                            type="password",
-                            key=_tenant_key(tenant_slug, "internal", "password"),
-                        )
-                        st.form_submit_button(
-                            "Sign in",
-                            key=_tenant_key(tenant_slug, "internal", "login_submit"),
-                            on_click=_handle_internal_login,
-                            args=(tenant_slug,),
-                        )
-
-                    if st.session_state.get(failed_key, False):
+    if staff_tab is not None:
+        with staff_tab:
+            if _render_tenant_access_gate(tenant_slug, "staff"):
+                identity_key = _tenant_key(tenant_slug, "internal", "identity")
+                failed_key = _tenant_key(tenant_slug, "internal", "login_failed")
+                identity = st.session_state.get(identity_key)
+                if (
+                    not isinstance(identity, Mapping)
+                    or identity.get("tenant_slug") != tenant_slug
+                    or identity.get("role") not in _ALLOWED_INTERNAL_ROLES
+                ):
+                    users = _configured_staff_users()
+                    if not users:
                         st.error(
-                            "Sign-in failed or this account is not authorized for this tenant."
+                            "Desk operations are unavailable: no staff accounts are configured."
                         )
-            else:
-                st.success(
-                    f"Authenticated as {identity['username']} ({identity['role']})."
-                )
-                if identity["role"] not in {
-                    "admin",
-                    "tenant_admin",
-                    "directorate_staff",
-                }:
-                    st.info(
-                        "This account is not assigned to desk or directorate "
-                        "operations. Open the committee workspace when it is provisioned."
-                    )
-                else:
-                    try:
-                        broadcast = db.get_general_broadcast()
-                    except (sqlite3.Error, RuntimeError):
-                        logging.exception(
-                            "Could not load tenant administrator broadcast for %s.",
-                            tenant_slug,
-                        )
-                        st.warning("The platform broadcast is temporarily unavailable.")
                     else:
-                        if broadcast is not None:
-                            st.info(
-                                f"**Platform broadcast** · Updated "
-                                f"{broadcast['updated_at']}\n\n{broadcast['message']}"
+                        st.caption("Sign in with your tenant staff account to continue.")
+                        with st.form(
+                            key=_tenant_key(tenant_slug, "internal", "login_form")
+                        ):
+                            st.text_input(
+                                "Staff username",
+                                key=_tenant_key(tenant_slug, "internal", "username"),
+                            )
+                            st.text_input(
+                                "Password",
+                                type="password",
+                                key=_tenant_key(tenant_slug, "internal", "password"),
+                            )
+                            st.form_submit_button(
+                                "Sign in",
+                                key=_tenant_key(tenant_slug, "internal", "login_submit"),
+                                on_click=_handle_internal_login,
+                                args=(tenant_slug,),
                             )
 
-                    st.subheader("Tenant profile")
-                    st.write(
-                        "Institution category:",
-                        tenant.get("institution_category") or "Not configured",
+                        if st.session_state.get(failed_key, False):
+                            st.error(
+                                "Sign-in failed or this account is not authorized for this tenant."
+                            )
+                else:
+                    st.success(
+                        f"Authenticated as {identity['username']} ({identity['role']})."
                     )
-                    st.write(
-                        "Executive title:",
-                        tenant.get("apex_title") or "Not configured",
-                    )
-                    _render_physical_proposal_intake(
-                        tenant,
-                        tenant_slug,
-                        str(identity["username"]),
-                    )
-                    _render_departmental_directorate_interface(
-                        tenant,
-                        tenant_slug,
-                        identity,
-                    )
+                    if identity["role"] not in {
+                        "admin",
+                        "tenant_admin",
+                        "directorate_staff",
+                    }:
+                        st.info(
+                            "This account is not assigned to desk or directorate "
+                            "operations. Open the committee workspace when it is provisioned."
+                        )
+                    else:
+                        try:
+                            broadcast = db.get_general_broadcast()
+                        except (sqlite3.Error, RuntimeError):
+                            logging.exception(
+                                "Could not load tenant administrator broadcast for %s.",
+                                tenant_slug,
+                            )
+                            st.warning("The platform broadcast is temporarily unavailable.")
+                        else:
+                            if broadcast is not None:
+                                st.info(
+                                    f"**Platform broadcast** · Updated "
+                                    f"{broadcast['updated_at']}\n\n{broadcast['message']}"
+                                )
 
-                if st.button(
-                    "Sign out of desk operations",
-                    key=_tenant_key(tenant_slug, "internal", "logout"),
-                ):
-                    st.session_state.pop(identity_key, None)
-                    st.session_state.pop("tenant_staff_auth", None)
-                    st.session_state.pop("tenant_staff_auth_slug", None)
-                    st.rerun()
+                        st.subheader("Tenant profile")
+                        st.write(
+                            "Institution category:",
+                            tenant.get("institution_category") or "Not configured",
+                        )
+                        st.write(
+                            "Executive title:",
+                            tenant.get("apex_title") or "Not configured",
+                        )
+                        _render_physical_proposal_intake(
+                            tenant,
+                            tenant_slug,
+                            str(identity["username"]),
+                        )
+                        _render_departmental_directorate_interface(
+                            tenant,
+                            tenant_slug,
+                            identity,
+                        )
+
+                    if st.button(
+                        "Sign out of desk operations",
+                        key=_tenant_key(tenant_slug, "internal", "logout"),
+                    ):
+                        st.session_state.pop(identity_key, None)
+                        st.session_state.pop("tenant_staff_auth", None)
+                        st.session_state.pop("tenant_staff_auth_slug", None)
+                        st.rerun()
 
     with executive_tab:
         if _render_tenant_access_gate(tenant_slug, "executive"):
