@@ -1292,17 +1292,22 @@ def _handle_tenant_access_login(tenant_slug: str, tier: str) -> None:
     )
     st.session_state[password_key] = ""
 
-    expected_password = _configured_tenant_access_key(tier)
-    if not expected_password:
-        st.session_state.pop(flag_key, None)
-        st.session_state.pop(scope_key, None)
-        st.session_state[error_key] = "This access tier is not configured."
-        return
-
-    authenticated = bool(supplied_password) and hmac.compare_digest(
-        supplied_password,
-        expected_password,
-    )
+    gate_slug = f"{tenant_slug}-desk" if tier == "staff" else f"{tenant_slug}-admin"
+    tenant_gate = db.resolve_role_gate_by_slug(gate_slug) if hasattr(db, "resolve_role_gate_by_slug") else None
+    if tenant_gate:
+        authenticated = bool(supplied_password) and bool(db.verify_tenant_role_gate(gate_slug, supplied_password))
+    else:
+        expected_password = _configured_tenant_access_key(tier)
+        if not expected_password:
+            st.session_state.pop(flag_key, None)
+            st.session_state.pop(scope_key, None)
+            st.session_state[error_key] = "This access tier is not configured."
+            return
+            return
+        authenticated = bool(supplied_password) and hmac.compare_digest(
+            supplied_password,
+            expected_password,
+        )
     try:
         db.log_tenant_access_attempt(tenant_slug, tier, authenticated)
         db.log_tenant_activity(
@@ -1350,7 +1355,9 @@ def _render_tenant_access_gate(tenant_slug: str, tier: str) -> bool:
         "executive": "Executive / Management Access",
     }
     label = labels[tier]
-    if _configured_tenant_access_key(tier) is None:
+    _gate_slug = f"{tenant_slug}-desk" if tier == "staff" else f"{tenant_slug}-admin"
+    _has_tenant_gate = bool(db.resolve_role_gate_by_slug(_gate_slug)) if hasattr(db, "resolve_role_gate_by_slug") else False
+    if not _has_tenant_gate and _configured_tenant_access_key(tier) is None:
         st.error(
             f"{label} is unavailable. Configure "
             f"{_TENANT_ACCESS_KEY_NAMES[tier]} in the deployment environment "
@@ -2412,7 +2419,14 @@ def _render_master_admin_portal(
                     st.success(rotate_msg)
                 else:
                     st.error(rotate_msg)
-    _render_internal_portal(tenant, tenant_slug)
+    _show_desk_ops = st.checkbox(
+        "Show Desk Operations & Internal Tabs (Isolated Preview)",
+        value=False,
+        key=_tenant_key(tenant_slug, "admin", "show_internal_ops"),
+    )
+    if _show_desk_ops:
+        st.info("Desk Operations preview is isolated from Master Admin credentials.")
+        _render_internal_portal(tenant, tenant_slug, surface_mode="admin_preview")
     if st.button(
         "Sign out of Master Admin",
         key=_tenant_key(tenant_slug, "admin", "logout"),
@@ -6753,7 +6767,7 @@ def _render_authenticated_tenant_support(
         )
 
 
-def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str) -> None:
+def _render_internal_portal(tenant: Mapping[str, Any], tenant_slug: str, surface_mode: str = "internal") -> None:
     _scoped_slug = str(tenant_slug or tenant.get("tenant_slug") or "").strip()
     _picked_theme = render_quick_theme_picker(
         "tenant_admin",
