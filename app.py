@@ -7876,10 +7876,7 @@ def _render_home() -> None:
                 st.session_state["onboarding_slug_email_sent"] = True
                 st.session_state["onboarding_slug_email_status"] = _mail_status
             _saved_mail_status = str(st.session_state.get("onboarding_slug_email_status") or "Recorded")
-            if tenant_status == "PAYMENT_PENDING":
-                st.markdown("#### Generated Tenant Slug & Portal URLs | Locked (Pending Settlement / PO Verification)")
-            else:
-                st.markdown("#### Generated Tenant Slug & Portal URLs | Automatic Access Active")
+            st.markdown("#### Generated Tenant Slug & Portal URLs | Automatic Access Active")
             st.caption(
                 f"Dispatch target: {_onboard_recipient or 'Not provided'} | Email status: {_saved_mail_status} | "
                 "Solicited tenders are staged & published separately by the Client Tenant Admin."
@@ -9554,7 +9551,7 @@ def _send_onboarding_slugs_email(
             base_slug,
             "onboarding",
             "onboarding_slugs_emailed" if sent else "onboarding_slugs_email_pending",
-            f"Dispatched tenant slug {clean_base} to {clean_recipient} (Access gated by lifecycle state).",
+            f"Dispatched tenant slug {clean_base} to {clean_recipient} (Automatic Access Active).",
         )
     except Exception:
         logging.exception("Could not log onboarding slug email activity for %s.", base_slug)
