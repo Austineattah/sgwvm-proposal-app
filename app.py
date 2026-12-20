@@ -1134,7 +1134,41 @@ def _configured_staff_users() -> dict[str, Any]:
     if not isinstance(users, Mapping):
         logging.error("Configured staff users must be a mapping.")
         return {}
-    return dict(users)
+    resolved = dict(users)
+    if resolved:
+        return resolved
+    try:
+        db.init_db()
+        with db.get_connection() as conn:
+            cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(tenant_role_gates)").fetchall()}
+            if {"tenant_slug", "role_key", "password_hash"}.issubset(cols):
+                revoked_expr = "COALESCE(developer_access_revoked, 0)" if "developer_access_revoked" in cols else "0"
+                rows = conn.execute(
+                    f"SELECT tenant_slug, role_key, password_hash FROM tenant_role_gates "
+                    f"WHERE {revoked_expr} = 0 AND password_hash LIKE 'pbkdf2_sha256$%'"
+                ).fetchall()
+                for row in rows:
+                    rec = dict(row) if not isinstance(row, (tuple, list)) else {
+                        "tenant_slug": row[0], "role_key": row[1], "password_hash": row[2]
+                    }
+                    slug = str(rec.get("tenant_slug") or "").strip().lower()
+                    rk = str(rec.get("role_key") or "").strip().lower()
+                    pwh = str(rec.get("password_hash") or "").strip()
+                    role = "front_desk" if rk in {"front_desk", "desk_operator", "desk", "registry"} else ("admin" if rk in {"admin", "master_admin"} else "")
+                    if slug and role and pwh:
+                        key = f"{slug}_{role if role == 'admin' else 'desk'}"
+                        resolved.setdefault(
+                            key,
+                            {
+                                "tenant_slug": slug,
+                                "role": role,
+                                "password_hash": pwh,
+                                "directorate": "Registry / Front Desk" if role == "front_desk" else "Master Admin",
+                            },
+                        )
+    except Exception:
+        logging.exception("DB fallback for _configured_staff_users failed.")
+    return resolved
 
 
 def _configured_developer_password() -> str | None:
