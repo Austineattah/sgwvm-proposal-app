@@ -25,7 +25,9 @@ class Config:
         "FLW_SECRET_KEY", os.environ.get("FLW_SECRET_KEY", "")
     )
 
-    # Twilio SMS Configuration
+    POC_MODE = str(st.secrets.get("NEXUSVAULT_POC_MODE", os.environ.get("NEXUSVAULT_POC_MODE", "true"))).strip().lower() in ("1", "true", "yes", "on")
+
+# Twilio SMS Configuration
     TWILIO_ACCOUNT_SID = st.secrets.get(
         "TWILIO_ACCOUNT_SID", os.environ.get("TWILIO_ACCOUNT_SID", "")
     )
@@ -51,3 +53,9 @@ class Config:
             (cls.PAYSTACK_PUBLIC_KEY and cls.PAYSTACK_SECRET_KEY)
             or (cls.FLW_PUBLIC_KEY and cls.FLW_SECRET_KEY)
         )
+
+
+try:
+    Config.POC_MODE = POC_MODE
+except Exception:
+    pass

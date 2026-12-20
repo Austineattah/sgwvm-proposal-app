@@ -1,4 +1,5 @@
 from __future__ import annotations
+import config as _nv_config
 
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -141,6 +142,9 @@ def render_tenant_checkout(
     org_name = str(tenant.get("org_name") or "Registered Organization").strip()
     slug = str(tenant.get("slug") or "workspace").strip()
     admin_email = str(tenant.get("admin_email") or "admin@organization.gov.ng").strip()
+    if getattr(_nv_config, "POC_MODE", True):
+        st.info("30-Day Proof-of-Concept Active (POC_ACTIVE) - Commercial checkout is locked during evaluation.")
+        return
     raw_status = tenant.get("status", TenantStatus.PAYMENT_PENDING)
     status_label = raw_status.value if isinstance(raw_status, TenantStatus) else str(raw_status)
     invoice_ref = f"NV-INV-{slug.upper()}-{tenant_id[:8].upper()}"

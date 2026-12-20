@@ -8,7 +8,12 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from html import escape
 from pathlib import Path
-from twilio.rest import Client
+try:
+    from twilio.rest import Client
+    HAS_TWILIO = True
+except ImportError:
+    Client = None
+    HAS_TWILIO = False
 from dotenv import load_dotenv
 
 load_dotenv()
