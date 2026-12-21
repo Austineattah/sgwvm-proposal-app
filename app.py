@@ -1,4 +1,4 @@
-def _get_help_text(field_key: str) -> str:
+﻿def _get_help_text(field_key: str) -> str:
     from onboarding_guides import get_help_text
 
     return get_help_text(field_key)
@@ -8889,6 +8889,26 @@ display: none !important;
             except Exception:
                 _localized_cats = None
         _entity_options = _profile_cats if (str(getattr(_onboard_profile, "code", "")).upper() == "NG" and _onboard_lang == "en" and _profile_cats) else (_localized_cats if _localized_cats is not None else _profile_cats)
+        try:
+            import entity_categories as _ec_ui
+            _ec_country = str(
+                st.session_state.get("nv_onboarding_country_select")
+                or getattr(_onboard_profile, "code", "")
+                or "NG"
+            ).strip().upper() or "NG"
+            if st.session_state.get("nv_onboard_last_country_code") not in (None, _ec_country):
+                st.session_state.pop("nv_onboard_specific_office_code", None)
+            st.session_state["nv_onboard_last_country_code"] = _ec_country
+            if str(_onboard_lang or "en").lower().startswith("en"):
+                _ec_labels = _ec_ui.get_entity_category_labels(_ec_country)
+                _merged_opts = list(_ec_labels)
+                for _opt in (_entity_options or []):
+                    if _opt not in _merged_opts:
+                        _merged_opts.append(_opt)
+                if _merged_opts:
+                    _entity_options = _merged_opts
+        except Exception:
+            pass
         if not _entity_options:
             _entity_options = [
                 "Public University / Polytechnic / Research Institute (Academic Sector)",
@@ -9020,6 +9040,36 @@ display: none !important;
                 help=_get_help_text("entity_type"),
                 key=f"nv_onboard_entity_type_{_seed_nonce}",
             )
+            try:
+                import entity_categories as _ec_office_ui
+                _office_opts = _ec_office_ui.get_specific_office_options(_ec_country, entity_type)
+                if _office_opts:
+                    _office_codes = [c for c, _ in _office_opts]
+                    _office_labels = {c: lbl for c, lbl in _office_opts}
+                    _saved_code = str(
+                        st.session_state.get("nv_onboard_specific_office_code")
+                        or (st.session_state.get("onboarding_draft_payload") or {}).get("specific_office_code")
+                        or _office_codes[0]
+                    ).strip()
+                    _office_idx = _office_codes.index(_saved_code) if _saved_code in _office_codes else 0
+                    _selected_office_code = st.selectbox(
+                        "Specific Extra-Ministerial Office / Commission",
+                        _office_codes,
+                        index=_office_idx,
+                        format_func=lambda _c: _office_labels.get(_c, _c),
+                        key=f"nv_onboard_specific_office_{_seed_nonce}",
+                    )
+                    st.session_state["nv_onboard_specific_office_code"] = _selected_office_code
+                    _office_meta = _ec_office_ui.resolve_entity_category_metadata(
+                        _ec_country, entity_type, _selected_office_code
+                    )
+                    st.caption(
+                        f"Authority Tier: {_office_meta.get('entity_tier', 'memd_extra_ministerial')} | Code: {_office_meta.get('entity_category_code', '')} ({_selected_office_code})"
+                    )
+                else:
+                    st.session_state.pop("nv_onboard_specific_office_code", None)
+            except Exception:
+                pass
 
             col_a, col_b = st.columns(2)
             with col_a:
@@ -9301,6 +9351,21 @@ display: none !important;
                 _allow_resume_existing_org = bool(
                     st.session_state.get("resume_existing_tenant_org", False)
                 )
+                _entity_cat_meta = {}
+                try:
+                    import entity_categories as _ec_mod
+                    _office_code_sel = str(
+                        st.session_state.get("nv_onboard_specific_office_code")
+                        or (st.session_state.get("onboarding_draft_payload") or {}).get("specific_office_code")
+                        or ""
+                    ).strip()
+                    _entity_cat_meta = _ec_mod.resolve_entity_category_metadata(
+                        _onboard_country_code,
+                        entity_type,
+                        _office_code_sel,
+                    )
+                except Exception:
+                    _entity_cat_meta = {}
                 db.create_tenant_onboarding(
                     {
                         "tenant_slug": tenant_slug,
@@ -9314,6 +9379,8 @@ display: none !important;
                         "currency_code": _onboard_currency_code,
                         "language_code": _onboard_language_code,
                         "ui_theme": db.normalize_tenant_ui_theme(ui_theme),
+                        "entity_category_code": _entity_cat_meta.get("entity_category_code", ""),
+                        "specific_office_code": _entity_cat_meta.get("specific_office_code", ""),
                         "confirm_similar_name": _confirm_similar_name,
                         "allow_resume_existing_org": _allow_resume_existing_org,
                         "desk_gate_password": _desk_pw_val or None,
