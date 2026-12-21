@@ -22,3 +22,5 @@ nexusvault.db
 *.db
 
 nexusvault_form_drafts.json
+
+.backups/
