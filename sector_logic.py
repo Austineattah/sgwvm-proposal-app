@@ -1258,6 +1258,27 @@ def _render_solicited_vendor_portal(
                 st.session_state.pop(_wkey, None)
             st.session_state.pop(_declaration_key, None)
 
+        _save_col, _draft_info_col = st.columns([1, 2])
+        if _save_col.button(
+            "Save session draft",
+            key=_widget_key(key_prefix, "solicited_step1_save_session"),
+            help="Save your current lodgment inputs locally during network lag and resume later.",
+        ):
+            _lag_snapshot = {
+                _field: str(st.session_state.get(_wkey) or "").strip()
+                for _field, _wkey in _step1_keys.items()
+            }
+            _lag_snapshot["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            _sl_save_draft(_step1_draft_name, dict(_lag_snapshot), scope_id=_step1_scope)
+            if "_sl_save_working_state" in globals():
+                _sl_save_working_state(_step1_ws_key, dict(_lag_snapshot))
+            st.success("Session draft saved. You can resume with this reference after network recovery.")
+        if isinstance(_step1_saved, dict) and _step1_saved.get("payment_reference"):
+            _draft_info_col.caption(
+                f"Saved draft reference: {_step1_saved.get('payment_reference')} "
+                f"({_step1_saved.get('rfq_code') or 'tender pending'})"
+            )
+
         with st.form(key=_widget_key(key_prefix, "solicited_step1_form")):
             rfq_code = st.selectbox(
                 "Published tender window*",
@@ -1509,6 +1530,83 @@ def _render_solicited_vendor_portal(
                     )
         else:
             st.info("Enter the pass ID from Step 1 to verify its current status.")
+
+        _complaint_default_ref = str(
+            candidate_pass_id
+            or (st.session_state.get(_step1_keys["payment_reference"]) if "_step1_keys" in locals() else "")
+            or (_step1_saved.get("payment_reference") if isinstance(_step1_saved, dict) else "")
+            or ""
+        ).strip()
+        _complaint_default_name = str(
+            (st.session_state.get(_step1_keys["vendor_name"]) if "_step1_keys" in locals() else "")
+            or (_step1_saved.get("vendor_name") if isinstance(_step1_saved, dict) else "")
+            or ""
+        ).strip()
+        _complaint_default_rfq = str(
+            (st.session_state.get(_step1_keys["rfq_code"]) if "_step1_keys" in locals() else "")
+            or (_step1_saved.get("rfq_code") if isinstance(_step1_saved, dict) else "")
+            or ""
+        ).strip()
+        with st.expander("Payment made but Phase 2 still locked? Submit an escalation complaint"):
+            with st.form(key=_widget_key(key_prefix, "solicited_payment_complaint_form")):
+                c_name = st.text_input("Vendor / Contact Name*", value=_complaint_default_name)
+                c_phone = st.text_input("Phone Number*", placeholder="+234...")
+                c_ref = st.text_input("Payment / RRR / Pass Reference*", value=_complaint_default_ref)
+                c_rfq = st.text_input("Tender / RFQ Code", value=_complaint_default_rfq)
+                c_notes = st.text_area("Issue details", placeholder="Payment confirmed by bank/Remita, awaiting portal clearance unlock.")
+                c_submit = st.form_submit_button("Send automated payment complaint")
+            if c_submit:
+                if not c_name.strip() or not c_phone.strip() or not c_ref.strip():
+                    st.error("Enter vendor name, phone number, and payment/RRR reference before sending.")
+                else:
+                    import smtplib
+                    from email.message import EmailMessage
+                    import uuid as _uuid
+                    from src.utils.smtp_handler import get_smtp_config, validate_smtp_configuration
+
+                    _ticket_id = f"NV-ESC-{_uuid.uuid4().hex[:8].upper()}"
+                    _smtp_ok, _smtp_msg = validate_smtp_configuration()
+                    _cfg = get_smtp_config()
+                    _recipient = _cfg.get("sender") or _cfg.get("user") or ""
+                    _dispatched = False
+                    if _smtp_ok and _recipient:
+                        try:
+                            _msg = EmailMessage()
+                            _msg["Subject"] = f"[{tenant_slug.upper()}] Solicited Payment Escalation {_ticket_id}"
+                            _msg["From"] = _cfg["sender"]
+                            _msg["To"] = _recipient
+                            _msg.set_content(
+                                f"Ticket: {_ticket_id}\n"
+                                f"Tenant: {tenant_slug}\n"
+                                f"Tender/RFQ: {c_rfq.strip() or 'N/A'}\n"
+                                f"Vendor Name: {c_name.strip()}\n"
+                                f"Phone: {c_phone.strip()}\n"
+                                f"Payment/RRR/Pass Ref: {c_ref.strip()}\n"
+                                f"Details: {c_notes.strip() or 'N/A'}\n"
+                            )
+                            with smtplib.SMTP(_cfg["server"], _cfg["port"], timeout=15) as _srv:
+                                _srv.starttls()
+                                _srv.login(_cfg["user"], _cfg["password"])
+                                _srv.send_message(_msg)
+                            _dispatched = True
+                        except Exception:
+                            logging.exception("Failed to dispatch solicited payment complaint %s", _ticket_id)
+                    logging.warning(
+                        "SOLICITED_PAYMENT_COMPLAINT ticket=%s tenant=%s rfq=%s ref=%s phone=%s dispatched=%s",
+                        _ticket_id,
+                        tenant_slug,
+                        c_rfq.strip(),
+                        c_ref.strip(),
+                        c_phone.strip(),
+                        _dispatched,
+                    )
+                    if _dispatched:
+                        st.success(f"Complaint dispatched ({_ticket_id}). Support has your name, phone, and reference.")
+                    else:
+                        st.warning(
+                            f"Complaint logged locally as {_ticket_id} (SMTP unavailable: {_smtp_msg}). "
+                            "Share this ticket ID with the procurement desk for swift clearance."
+                        )
 
     with step3_tab:
         st.markdown("#### Submit the sealed bid dossier")
