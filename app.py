@@ -7028,7 +7028,8 @@ def _render_vendor_portal(
 
 def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
     """Apply a supported tenant theme, defaulting safely for legacy records."""
-    theme = db.normalize_tenant_ui_theme(tenant.get("ui_theme"))
+    _raw_theme = str(tenant.get("ui_theme") or "").strip()
+    theme = _raw_theme if _raw_theme in ("pearl_slate", "ivory_gold") else db.normalize_tenant_ui_theme(_raw_theme)
     palettes = {
         "dark_2026": {
             "background": "#070d19",
@@ -7071,15 +7072,31 @@ def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
             "border": "#1f4d3e",
         },
         "light_high_contrast": {
-            "background": "#ffffff",
-            "surface": "#f2f2f2",
-            "text": "#000000",
-            "muted": "#333333",
-            "accent": "#0000aa",
-            "border": "#000000",
+            "background": "#f8fafc",
+            "surface": "#ffffff",
+            "text": "#0f172a",
+            "muted": "#475569",
+            "accent": "#0284c7",
+            "border": "#cbd5e1",
+        },
+        "pearl_slate": {
+            "background": "#f1f5f9",
+            "surface": "#ffffff",
+            "text": "#0f172a",
+            "muted": "#475569",
+            "accent": "#0369a1",
+            "border": "#cbd5e1",
+        },
+        "ivory_gold": {
+            "background": "#faf8f5",
+            "surface": "#ffffff",
+            "text": "#1c1917",
+            "muted": "#57534e",
+            "accent": "#b45309",
+            "border": "#e7e5e4",
         },
     }
-    colors = palettes.get(theme, palettes["solarized_dark"])
+    colors = palettes.get(theme, palettes["dark_high_contrast"])
     st.markdown(
         f"""
         <style>
@@ -7123,9 +7140,12 @@ def _apply_tenant_ui_theme(tenant: Mapping[str, Any]) -> None:
 
 
 QUICK_THEME_PRESETS = (
+    ("dark_high_contrast", "Dark High Contrast", "#000000", "#ffd60a"),
+    ("light_high_contrast", "Executive White", "#f8fafc", "#0284c7"),
+    ("pearl_slate", "Pearl Slate", "#f1f5f9", "#0369a1"),
+    ("ivory_gold", "Ivory Gold", "#faf8f5", "#b45309"),
     ("solarized_dark", "Solarized Dark", "#002b36", "#2aa198"),
     ("dark_2026", "Dark 2026", "#070b14", "#22d3ee"),
-    ("dark_high_contrast", "Dark High Contrast", "#000000", "#ffd60a"),
     ("nord_sovereign", "Nord Sovereign", "#1b202a", "#88c0d0"),
     ("obsidian_emerald", "Obsidian Emerald", "#06110e", "#10b981"),
 )
@@ -7136,15 +7156,17 @@ def render_quick_theme_picker(
     tenant_slug: str | None = None,
     current_theme: str | None = None,
 ) -> str:
-    """One-click per-scope background theme picker (default: solarized_dark)."""
+    """One-click per-scope background theme picker (default: dark_high_contrast)."""
     scope_key = f"nv_theme_{scope}_{tenant_slug}" if tenant_slug else f"nv_theme_{scope}"
+    _custom_keys = {k for k, _, _, _ in QUICK_THEME_PRESETS}
     if scope_key not in st.session_state:
-        candidate = current_theme or db.DEFAULT_TENANT_UI_THEME
-        st.session_state[scope_key] = db.normalize_tenant_ui_theme(candidate)
+        candidate = current_theme or "dark_high_contrast"
+        st.session_state[scope_key] = candidate if candidate in _custom_keys else db.normalize_tenant_ui_theme(candidate)
 
-    active = db.normalize_tenant_ui_theme(st.session_state[scope_key])
+    _cur_val = str(st.session_state[scope_key] or "").strip()
+    active = _cur_val if _cur_val in _custom_keys else db.normalize_tenant_ui_theme(_cur_val)
     label_map = {k: name for k, name, _, _ in QUICK_THEME_PRESETS}
-    active_label = label_map.get(active, "Solarized Dark")
+    active_label = label_map.get(active, "Dark High Contrast")
 
     with st.popover(f"Theme: {active_label}", use_container_width=False):
         cols = st.columns(len(QUICK_THEME_PRESETS))
